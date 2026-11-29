@@ -40,7 +40,7 @@ public class ProjectsController : ControllerBase
         TeamName = p.Team.Name,
         TaskCount = p.Tasks.Count
     };
-    
+
 
     // GET /api/projects  veya  /api/projects?teamId=3
     // Admin tüm projeleri, diğerleri sadece üyesi olduğu ekiplerin projelerini görür.
@@ -77,20 +77,30 @@ public class ProjectsController : ControllerBase
         return Ok(projects);
     }
 
-    // GET /api/projects/5
+    // GET /api/projects/5 — sadece projenin ekibindeki üyeler (ve Admin)
     [HttpGet("{id:int}")]
     [ProducesResponseType(typeof(ProjectDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ProjectDto>> GetById(int id)
     {
-        var project = await FindDtoAsync(id);
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
 
-        if (project is null)
+        // Önce proje var mı (404), sonra yetki var mı (403)
+        var teamId = await GetProjectTeamIdAsync(id);
+        if (teamId is null)
         {
             return NotFound(new { message = "Proje bulunamadı." });
         }
 
-        return Ok(project);
+        // Projeyi sadece ekibin üyeleri görebilir
+        if (!await _teamAuth.IsMemberAsync(userId, teamId.Value))
+        {
+            return Forbidden("Bu projenin ekibinde değilsiniz.");
+        }
+
+        return Ok(await FindDtoAsync(id));
     }
 
     // POST /api/projects
