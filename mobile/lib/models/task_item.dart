@@ -34,6 +34,8 @@ class TaskItem {
   final int projectId;
   final String? assignedUserId;
   final String? assignedUserName;
+  // Kanban kartında "3 yorum" göstermek için (API'deki CommentCount)
+  final int commentCount;
 
   const TaskItem({
     required this.id,
@@ -45,6 +47,7 @@ class TaskItem {
     required this.projectId,
     this.assignedUserId,
     this.assignedUserName,
+    this.commentCount = 0,
   });
 
   factory TaskItem.fromJson(Map<String, dynamic> json) {
@@ -58,6 +61,24 @@ class TaskItem {
       projectId: json['projectId'] as int,
       assignedUserId: json['assignedUserId'] as String?,
       assignedUserName: json['assignedUserName'] as String?,
+      commentCount: json['commentCount'] as int? ?? 0,
+    );
+  }
+
+  // Aynı görevin sadece durumu farklı kopyası.
+  // Kanban'da kart taşınınca API cevabını beklemeden ekranı güncellemek için.
+  TaskItem withStatus(TaskStatus newStatus) {
+    return TaskItem(
+      id: id,
+      title: title,
+      description: description,
+      status: newStatus,
+      dueDate: dueDate,
+      createdAt: createdAt,
+      projectId: projectId,
+      assignedUserId: assignedUserId,
+      assignedUserName: assignedUserName,
+      commentCount: commentCount,
     );
   }
 
@@ -71,5 +92,6 @@ class TaskItem {
         'projectId': projectId,
         'assignedUserId': assignedUserId,
         'assignedUserName': assignedUserName,
+        'commentCount': commentCount,
       };
 }
