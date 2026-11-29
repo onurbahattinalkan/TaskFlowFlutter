@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../config/app_router.dart';
 import '../models/project.dart';
 import '../models/task_item.dart';
 import '../services/api_exception.dart';
@@ -123,6 +125,22 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     }
   }
 
+  // Görev formunu açar (task null → yeni görev, dolu → düzenleme).
+  // Form kaydedince mesaj döndürür; o zaman pano yenilenir.
+  Future<void> _openTaskForm({TaskItem? task}) async {
+    final location = task == null
+        ? AppRoutes.taskNew(widget.projectId)
+        : AppRoutes.taskEdit(widget.projectId, task.id);
+
+    // extra: görev nesnesi forma taşınır, tekrar API'ye gidilmez
+    final message = await context.push<String>(location, extra: task);
+
+    if (message == null || !mounted) return;
+    _showMessage(message);
+    _load();
+  }
+
+
   List<TaskItem> _tasksOf(TaskStatus status) =>
       _tasks.where((t) => t.status == status).toList();
 
@@ -130,6 +148,14 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(_project?.name ?? 'Proje Detayı')),
+      // Proje yüklenmeden (veya yüklenemediyse) görev eklenemez
+      floatingActionButton: _project == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _openTaskForm(),
+              icon: const Icon(Icons.add),
+              label: const Text('Yeni Görev'),
+            ),
       body: SafeArea(child: _buildBody()),
     );
   }
@@ -266,6 +292,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 busyTaskIds: _busyTaskIds,
                 onStatusChange: _changeStatus,
                 onRefresh: _load,
+                onTaskTap: (task) => _openTaskForm(task: task),
                 enableDrag: true,
               ),
             ),
@@ -302,6 +329,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       busyTaskIds: _busyTaskIds,
                       onStatusChange: _changeStatus,
                       onRefresh: _load,
+                      onTaskTap: (task) => _openTaskForm(task: task),
                       showHeader: false,
                     ),
                   ),

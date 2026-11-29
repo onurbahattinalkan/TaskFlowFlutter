@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import '../screens/teams_screen.dart';
 
 import '../models/project.dart';
+import '../models/task_item.dart';
 import '../providers/auth_provider.dart';
 import '../screens/home_screen.dart';
 import '../screens/login_screen.dart';
@@ -10,6 +11,7 @@ import '../screens/project_form_screen.dart';
 import '../screens/project_list_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/splash_screen.dart';
+import '../screens/task_form_screen.dart';
 import '../screens/team_detail_screen.dart';
 
 // Ekran adresleri; yazım hatası olmasın diye sabit
@@ -22,6 +24,13 @@ class AppRoutes {
   static String projectEdit(int id) => '/projects/$id/edit';
   // Proje Detayı + Kanban (Onur, 5. hafta): /projects/5
   static String projectDetail(int id) => '/projects/$id';
+
+  // ---------- Görev formu (Zeynep, 5. hafta) ----------
+  // Yeni görev: /projects/5/tasks/new
+  static String taskNew(int projectId) => '/projects/$projectId/tasks/new';
+  // Görev düzenleme: /projects/5/tasks/7/edit
+  static String taskEdit(int projectId, int taskId) =>
+      '/projects/$projectId/tasks/$taskId/edit';
 
   static const splash = '/splash';
   static const login = '/login';
@@ -100,6 +109,32 @@ GoRouter createRouter(AuthProvider auth) {
               final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
               return ProjectDetailScreen(projectId: id);
             },
+
+            // Görev formu adresleri projenin altında (Zeynep, 5. hafta)
+            routes: [
+              // /projects/5/tasks/new → yeni görev
+              GoRoute(
+                path: 'tasks/new',
+                builder: (context, state) => TaskFormScreen(
+                  projectId:
+                      int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+                ),
+              ),
+              // /projects/5/tasks/7/edit → düzenleme
+              // (görev panodan extra ile gelir; gelmezse form API'den çeker)
+              GoRoute(
+                path: 'tasks/:taskId/edit',
+                builder: (context, state) => TaskFormScreen(
+                  projectId:
+                      int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+                  taskId:
+                      int.tryParse(state.pathParameters['taskId'] ?? '') ?? 0,
+                  initialTask: state.extra as TaskItem?,
+                  isAdmin: auth.user?.isAdmin ?? false,
+                ),
+              ),
+            ]
+
           ),
         ],
       ),

@@ -139,6 +139,67 @@ class ApiService {
     return TaskItem.fromJson(response.data as Map<String, dynamic>);
   }
 
+  
+  // ---------- Görevler – Form (Zeynep, 5. hafta) ----------
+
+  
+  // GET /api/tasks/{id} (düzenleme formu görevi panodan almadan açılırsa)
+  Future<TaskItem> getTask(int taskId) async {
+    final response = await _send(() => _dio.get('/api/tasks/$taskId'));
+    return TaskItem.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  // POST /api/projects/{projectId}/tasks
+  // Yeni görev; durum verilmezse "Yapılacak" sütununda açılır
+  Future<TaskItem> createTask(
+    int projectId, {
+    required String title,
+    String? description,
+    DateTime? dueDate,
+    String? assignedUserId,
+    TaskStatus status = TaskStatus.todo,
+  }) async {
+    final response = await _send(() => _dio.post(
+          '/api/projects/$projectId/tasks',
+          data: {
+            'title': title,
+            'description': description,
+            'dueDate': formatDateOnly(dueDate),
+            'assignedUserId': assignedUserId,
+            'status': status.value,
+          },
+        ));
+    return TaskItem.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  // PUT /api/tasks/{id}
+  // Tüm alanlar yeniden gönderilir; assignedUserId null → atama kaldırılır
+  Future<TaskItem> updateTask(
+    int taskId, {
+    required String title,
+    String? description,
+    DateTime? dueDate,
+    String? assignedUserId,
+    required TaskStatus status,
+  }) async {
+    final response = await _send(() => _dio.put(
+          '/api/tasks/$taskId',
+          data: {
+            'title': title,
+            'description': description,
+            'dueDate': formatDateOnly(dueDate),
+            'assignedUserId': assignedUserId,
+            'status': status.value,
+          },
+        ));
+    return TaskItem.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  // DELETE /api/tasks/{id} (sadece ekip lideri; değilse API 403 döner)
+  Future<void> deleteTask(int taskId) async {
+    await _send(() => _dio.delete('/api/tasks/$taskId'));
+  }
+
   // ---------- Ekipler ----------
 
   // GET /api/teams (kullanıcının ekipleri; Admin için tüm ekipler)
