@@ -103,17 +103,27 @@ public class ProjectsController : ControllerBase
         return Ok(await FindDtoAsync(id));
     }
 
-    // POST /api/projects
+    // POST /api/projects — sadece üyesi olunan ekibe proje eklenebilir
     [HttpPost]
     [ProducesResponseType(typeof(ProjectDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<ProjectDto>> Create(ProjectCreateDto dto)
     {
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+
         // Olmayan ekibe proje eklenmesin (yoksa veritabanı hatası → 500 olurdu)
         if (!await _context.Teams.AnyAsync(t => t.Id == dto.TeamId))
         {
             ModelState.AddModelError(nameof(dto.TeamId), "Seçilen ekip bulunamadı.");
             return ValidationProblem(ModelState);
+        }
+
+        // Başkasının ekibine proje eklenemesin (Admin her ekipte üye sayılır)
+        if (!await _teamAuth.IsMemberAsync(userId, dto.TeamId))
+        {
+            return Forbidden("Sadece üyesi olduğunuz ekibe proje ekleyebilirsiniz.");
         }
 
         // DTO'dan yeni entity; Id'yi veritabanı üretir
