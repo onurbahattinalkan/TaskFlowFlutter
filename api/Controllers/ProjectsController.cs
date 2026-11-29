@@ -11,7 +11,11 @@ namespace TaskFlowApi.Controllers;
 
 // Adres: /api/projects
 // [Authorize] yazmaya gerek yok: varsayılan politika tüm uç noktalarda giriş istiyor.
-// Ekip üyeliği / liderlik kontrolleri 5. haftada eklenecek.
+// Ekip yetkileri:
+//   listeleme / görüntüleme / ekleme → ekibin üyesi olmak yeterli
+//   düzenleme / silme               → ekibin lideri olmak gerekir
+//   Sistem Admin'i her ekipte lider sayılır (TeamAuthorizationService).
+
 [ApiController]
 [Route("api/[controller]")]
 public class ProjectsController : ControllerBase
@@ -144,19 +148,29 @@ public class ProjectsController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = project.Id }, created);
     }
 
-    // PUT /api/projects/5
+    // PUT /api/projects/5 — sadece ekip lideri (veya Admin)
     [HttpPut("{id:int}")]
     [ProducesResponseType(typeof(ProjectDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ProjectDto>> Update(int id, ProjectUpdateDto dto)
     {
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+
         // Güncellenecek kayıt takip edilerek çekilir (AsNoTracking yok)
         var project = await _context.Projects.FindAsync(id);
 
         if (project is null)
         {
             return NotFound(new { message = "Proje bulunamadı." });
+        }
+
+        // Projenin ekibi zaten elimizde: ayrıca sorgulamaya gerek yok
+        if (!await _teamAuth.IsLeaderAsync(userId, project.TeamId))
+        {
+            return Forbidden("Projeyi düzenlemek için ekip lideri olmalısınız.");
         }
 
         // Sadece izin verilen alanlar güncellenir; TeamId değişmez
@@ -171,17 +185,26 @@ public class ProjectsController : ControllerBase
         return Ok(await FindDtoAsync(id));
     }
 
-    // DELETE /api/projects/5
+    // DELETE /api/projects/5 — sadece ekip lideri (veya Admin)
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(int id)
     {
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+
         var project = await _context.Projects.FindAsync(id);
 
         if (project is null)
         {
             return NotFound(new { message = "Proje bulunamadı." });
+        }
+
+        if (!await _teamAuth.IsLeaderAsync(userId, project.TeamId))
+        {
+            return Forbidden("Projeyi silmek için ekip lideri olmalısınız.");
         }
 
         // Cascade ayarı sayesinde görevler ve yorumları da silinir
