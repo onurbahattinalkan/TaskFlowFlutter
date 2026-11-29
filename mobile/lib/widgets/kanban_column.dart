@@ -18,6 +18,7 @@ class KanbanColumn extends StatelessWidget {
     this.busyTaskIds = const {},
     this.showHeader = true,
     this.enableDrag = false,
+    this.onTaskTap,
   });
 
   // Bu sütunun temsil ettiği durum
@@ -31,6 +32,9 @@ class KanbanColumn extends StatelessWidget {
 
   // Aşağı çekip yenileme
   final Future<void> Function() onRefresh;
+
+  // Karta dokununca (görev düzenleme formu açılır); null ise dokunma kapalı
+  final void Function(TaskItem task)? onTaskTap;
 
   // Durumu API'ye gönderilmekte olan görevlerin id'leri
   final Set<int> busyTaskIds;
@@ -117,7 +121,8 @@ class KanbanColumn extends StatelessWidget {
           return ListView(
             // Sütun boş olsa da aşağı çekip yenilenebilsin
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(8),
+            // Alttaki boşluk: son kart "Yeni Görev" butonunun altında kalmasın
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
             children: tasks.isEmpty
                 ? [_buildEmpty(context)]
                 : tasks
@@ -134,6 +139,7 @@ class KanbanColumn extends StatelessWidget {
       task: task,
       isBusy: busyTaskIds.contains(task.id),
       onStatusChange: (newStatus) => onStatusChange(task, newStatus),
+      onTap: onTaskTap == null ? null : () => onTaskTap!(task),
     );
 
     // Sürükleme kapalıysa veya kart güncelleniyorsa sadece kartı göster
