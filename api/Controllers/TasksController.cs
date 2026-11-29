@@ -1,9 +1,11 @@
 using System.Linq.Expressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlowApi.Data;
 using TaskFlowApi.Dtos.Tasks;
 using TaskFlowApi.Models;
+using TaskFlowApi.Services;
 
 namespace TaskFlowApi.Controllers;
 
@@ -20,9 +22,13 @@ public class TasksController : ControllerBase
 {
     private readonly AppDbContext _context;
 
-    public TasksController(AppDbContext context)
+    // Ekip içi yetki soruları (üye mi, lider mi, Admin mi) bu servise sorulur
+    private readonly ITeamAuthorizationService _teamAuth;
+
+    public TasksController(AppDbContext context, ITeamAuthorizationService teamAuth)
     {
         _context = context;
+        _teamAuth = teamAuth;
     }
 
     // Entity → DTO dönüşümü; EF Core bunu SQL'e çevirir
@@ -226,5 +232,51 @@ public class TasksController : ControllerBase
     private static string? NormalizeUserId(string? userId)
     {
         return string.IsNullOrWhiteSpace(userId) ? null : userId.Trim();
+    }
+
+    
+    // Projenin ekip Id'si; proje yoksa null.
+    // (/api/projects/{projectId}/tasks adreslerinde kullanılır)
+    private Task<int?> GetProjectTeamIdAsync(int projectId)
+    {
+        return _context.Projects
+            .Where(p => p.Id == projectId)
+            .Select(p => (int?)p.TeamId)
+            .FirstOrDefaultAsync();
+    }
+
+    // Görevin ekip Id'si (görev → proje → ekip); görev yoksa null.
+    // EF Core Tasks ile Projects'i JOIN'leyip tek sorguda getirir.
+    private Task<int?> GetTaskTeamIdAsync(int taskId)
+    {
+        return _context.Tasks
+            .Where(t => t.Id == taskId)
+            .Select(t => (int?)t.Project.TeamId)
+            .FirstOrDefaultAsync();
+    }
+
+    // Atanan kişi kontrolü: atama yoksa (null) geçerli,
+    // varsa kişi bu ekibin gerçek üyesi olmalı (Admin istisnası yok)
+    private async Task<bool> IsTeamMemberAsync(string? userId, int teamId)
+    {
+        if (userId is null)
+        {
+            return true;
+        }
+
+        return await _context.TeamMembers
+            .AnyAsync(tm => tm.TeamId == teamId && tm.UserId == userId);
+    }
+
+    // Kullanıcı Id'si istemciden değil, doğrulanmış token'dan ("sub") okunur
+    private string? GetCurrentUserId()
+    {
+        return User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+    }
+
+    // 403 + Türkçe mesaj (mobildeki ApiException "message" alanını okuyor)
+    private ObjectResult Forbidden(string message)
+    {
+        return StatusCode(StatusCodes.Status403Forbidden, new { message });
     }
 }
