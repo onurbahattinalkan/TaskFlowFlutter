@@ -1,9 +1,11 @@
 using System.Linq.Expressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlowApi.Data;
 using TaskFlowApi.Dtos.Projects;
 using TaskFlowApi.Models;
+using TaskFlowApi.Services;
 
 namespace TaskFlowApi.Controllers;
 
@@ -16,9 +18,13 @@ public class ProjectsController : ControllerBase
 {
     private readonly AppDbContext _context;
 
-    public ProjectsController(AppDbContext context)
+   // Ekip içi yetki soruları (üye mi, lider mi, Admin mi) bu servise sorulur
+    private readonly ITeamAuthorizationService _teamAuth;
+
+    public ProjectsController(AppDbContext context, ITeamAuthorizationService teamAuth)
     {
         _context = context;
+        _teamAuth = teamAuth;
     }
 
     // Entity → DTO dönüşümü; EF Core bunu SQL'e çevirir
@@ -166,4 +172,29 @@ public class ProjectsController : ControllerBase
     {
         return string.IsNullOrWhiteSpace(description) ? null : description.Trim();
     }
+
+
+    
+    // Projenin ekip Id'si; proje yoksa null.
+    // (int?) dönüşümü: proje bulunamazsa 0 yerine null gelsin diye.
+    private Task<int?> GetProjectTeamIdAsync(int projectId)
+    {
+        return _context.Projects
+            .Where(p => p.Id == projectId)
+            .Select(p => (int?)p.TeamId)
+            .FirstOrDefaultAsync();
+    }
+
+    // Kullanıcı Id'si istemciden değil, doğrulanmış token'dan ("sub") okunur
+    private string? GetCurrentUserId()
+    {
+        return User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+    }
+
+    // 403 + Türkçe mesaj (mobildeki ApiException "message" alanını okuyor)
+    private ObjectResult Forbidden(string message)
+    {
+        return StatusCode(StatusCodes.Status403Forbidden, new { message });
+    }
+    
 }
