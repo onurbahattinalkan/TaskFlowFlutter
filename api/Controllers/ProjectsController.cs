@@ -40,16 +40,30 @@ public class ProjectsController : ControllerBase
         TeamName = p.Team.Name,
         TaskCount = p.Tasks.Count
     };
+    
 
     // GET /api/projects  veya  /api/projects?teamId=3
+    // Admin tüm projeleri, diğerleri sadece üyesi olduğu ekiplerin projelerini görür.
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<ProjectDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<ProjectDto>>> GetAll([FromQuery] int? teamId)
     {
+        // Token'da kullanıcı Id'si yoksa (normalde olmaz) 401
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+
         // Sadece okuma: değişiklik takibine gerek yok
         var query = _context.Projects.AsNoTracking();
 
+        // Admin değilse: projenin ekibinde bu kullanıcının üyeliği olmalı.
+        // EF Core bunu WHERE EXISTS (...TeamMembers...) olarak tek sorguda çalıştırır.
+        if (!await _teamAuth.IsAdminAsync(userId))
+        {
+            query = query.Where(p => p.Team.Members.Any(m => m.UserId == userId));
+        }
+
         // Ekip filtresi verildiyse uygula
+        // (üyesi olmadığı ekibin Id'si verilirse yukarıdaki filtre yüzünden boş liste döner)
         if (teamId.HasValue)
         {
             query = query.Where(p => p.TeamId == teamId.Value);
@@ -196,5 +210,5 @@ public class ProjectsController : ControllerBase
     {
         return StatusCode(StatusCodes.Status403Forbidden, new { message });
     }
-    
+
 }
