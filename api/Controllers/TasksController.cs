@@ -14,8 +14,12 @@ namespace TaskFlowApi.Controllers;
 //   /api/tasks/{id}                  → tek görev: getir / güncelle / sil
 //   /api/tasks/{id}/status           → sadece durumu değiştir (Kanban)
 // [Authorize] yazmaya gerek yok: varsayılan politika tüm uç noktalarda giriş istiyor.
-// TODO (Hafta 5): isteği yapanın projenin ekibinde olması ve
-//                 atanan kişinin ekip üyesi olması kontrolleri.
+// Ekip yetkileri:
+//   listeleme / görüntüleme / ekleme / düzenleme / durum → ekibin üyesi olmak yeterli
+//   silme                                              → ekibin lideri olmak gerekir
+//   atanan kişi (varsa) projenin ekibinin üyesi olmalı (değilse 400)
+//   Sistem Admin'i her ekipte lider sayılır (TeamAuthorizationService).
+
 [ApiController]
 [Route("api")]
 public class TasksController : ControllerBase
@@ -239,17 +243,30 @@ public class TasksController : ControllerBase
         return Ok(await FindDtoAsync(id));
     }
 
-    // DELETE /api/tasks/7
+    // DELETE /api/tasks/7 — sadece ekip lideri (veya Admin)
     [HttpDelete("tasks/{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(int id)
     {
-        var task = await _context.Tasks.FindAsync(id);
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+
+        // Ekip Id'si projede olduğu için görev projesiyle birlikte çekilir
+        var task = await _context.Tasks
+            .Include(t => t.Project)
+            .FirstOrDefaultAsync(t => t.Id == id);
 
         if (task is null)
         {
             return NotFound(new { message = "Görev bulunamadı." });
+        }
+
+        // Silme geri alınamaz: sadece lider
+        if (!await _teamAuth.IsLeaderAsync(userId, task.Project.TeamId))
+        {
+            return Forbidden("Görevi silmek için ekip lideri olmalısınız.");
         }
 
         // Cascade ayarı sayesinde görevin yorumları da silinir
