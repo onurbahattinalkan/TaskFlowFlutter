@@ -329,6 +329,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       busyTaskIds: _busyTaskIds,
                       onStatusChange: _changeStatus,
                       onRefresh: _load,
+                      onTaskTap: (task) => _openTaskForm(task: task),
                       showHeader: false,
                     ),
                   ),
