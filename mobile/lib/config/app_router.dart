@@ -130,10 +130,11 @@ GoRouter createRouter(AuthProvider auth) {
                   taskId:
                       int.tryParse(state.pathParameters['taskId'] ?? '') ?? 0,
                   initialTask: state.extra as TaskItem?,
+                  isAdmin: auth.user?.isAdmin ?? false,
                 ),
               ),
             ]
-            
+
           ),
         ],
       ),

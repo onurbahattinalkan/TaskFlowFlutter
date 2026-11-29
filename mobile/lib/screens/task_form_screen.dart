@@ -18,6 +18,7 @@ class TaskFormScreen extends StatefulWidget {
     required this.projectId,
     this.taskId,
     this.initialTask,
+    this.isAdmin = false,
     this.api,
   });
 
@@ -29,6 +30,9 @@ class TaskFormScreen extends StatefulWidget {
 
   // Panodan gelen görev; gelmezse Id ile API'den çekilir
   final TaskItem? initialTask;
+
+  // Sistem Admin'i her ekipte lider sayılır (silme butonu için)
+  final bool isAdmin;
 
   // Testte sahte servis verilebilsin diye dışarıdan alınabilir
   final ApiService? api;
@@ -63,6 +67,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   // (kişi sonradan ekipten çıkarıldıysa listede yok, adını buradan gösteririz)
   String? _initialAssigneeName;
 
+  // Giriş yapan kullanıcı bu ekibin lideri mi? (silme sadece lidere açık)
+  bool _isLeader = false;
+
   bool _isLoadingData = true; // görev / ekip üyeleri yükleniyor
   String? _loadError; // yükleme hatası (tekrar dene butonu çıkar)
   bool _isSaving = false;
@@ -72,6 +79,10 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   AutovalidateMode _autovalidateMode = AutovalidateMode.disabled;
 
   bool get _isEdit => widget.taskId != null;
+
+  // Silme butonu: sadece düzenlemede ve lider/Admin için.
+  // (API de lider olmayana 403 döner; buton gizlemek kullanıcıyı yormamak için)
+  bool get _canDelete => _isEdit && (_isLeader || widget.isAdmin);
 
   @override
   void initState() {
@@ -101,6 +112,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       final team = await _api.getTeam(project.teamId);
 
       _members = team.members;
+      _isLeader = team.isLeader;
       if (task != null) _fillForm(task);
       _loadError = null;
     } on ApiException catch (e) {
@@ -216,10 +228,71 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     }
   }
 
+  // Silmeden önce onay sorar; yorumlar da silineceği için uyarır
+  Future<void> _confirmDelete() async {
+    final colors = Theme.of(context).colorScheme;
+    final title = widget.initialTask?.title ?? _titleController.text.trim();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.delete_outline),
+        title: const Text('Görevi sil'),
+        content: Text(
+          '"$title" görevi ve yorumları kalıcı olarak silinecek. Emin misin?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: colors.error),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+
+    // Vazgeçildiyse veya pencere dışına dokunulduysa (null) bir şey yapma
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isSaving = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await _api.deleteTask(widget.taskId!);
+      if (!mounted) return;
+      // Panoya mesaj döner; pano kendini yeniler
+      context.pop('Görev silindi.');
+    } on ApiException catch (e) {
+      // Ör. lider değilse 403: "Görevi silmek için ekip lideri olmalısınız."
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.message;
+        _isSaving = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(_isEdit ? 'Görevi Düzenle' : 'Yeni Görev')),
+      appBar: AppBar(
+        title: Text(_isEdit ? 'Görevi Düzenle' : 'Yeni Görev'),
+        actions: [
+          // Veriler yüklenince (lider olup olmadığı belli olunca) görünür
+          if (_canDelete && !_isLoadingData && _loadError == null)
+            IconButton(
+              tooltip: 'Görevi sil',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _isSaving ? null : _confirmDelete,
+            ),
+        ],
+      ),
       body: SafeArea(child: _buildBody()),
     );
   }

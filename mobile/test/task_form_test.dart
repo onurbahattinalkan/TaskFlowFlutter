@@ -9,6 +9,11 @@ import 'package:taskflow_mobile/services/api_service.dart';
 
 // API'ye gitmeyen sahte servis: çağrıları ve gönderilen değerleri kaydeder
 class FakeTaskApi extends ApiService {
+  FakeTaskApi({this.myRole = TeamRoles.leader});
+
+  // Giriş yapan kullanıcının ekipteki rolü (silme butonu buna göre)
+  final String myRole;
+
   // Proje 1, ekip 1'e ait
   @override
   Future<Project> getProject(int id) async =>
@@ -19,6 +24,7 @@ class FakeTaskApi extends ApiService {
   Future<TeamDetail> getTeam(int id) async => TeamDetail(
         id: id,
         name: 'Deneme Ekibi',
+        myRole: myRole,
         members: const [
           TeamMember(
             userId: 'u1',
@@ -39,6 +45,7 @@ class FakeTaskApi extends ApiService {
 
   int createCalls = 0;
   int updateCalls = 0;
+  int deleteCalls = 0;
   String? lastAssignedUserId;
 
   @override
@@ -66,6 +73,11 @@ class FakeTaskApi extends ApiService {
   }) async {
     updateCalls++;
     return TaskItem(id: taskId, title: title, projectId: 1);
+  }
+
+  @override
+  Future<void> deleteTask(int taskId) async {
+    deleteCalls++;
   }
 }
 
@@ -169,5 +181,76 @@ void main() {
     expect(find.text('Bu kişi artık ekipte değil, başka birini seçin.'),
         findsOneWidget);
     expect(api.updateCalls, 0);
+  });
+
+  // Düzenleme formunu push ile açar, kapanınca dönen mesajı onResult'a verir
+  Future<void> openEditForm(
+    WidgetTester tester,
+    FakeTaskApi api,
+    void Function(String?) onResult,
+  ) async {
+    const task = TaskItem(id: 5, title: 'Silinecek görev', projectId: 1);
+
+    final router = GoRouter(routes: [
+      GoRoute(
+        path: '/',
+        builder: (context, state) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () async =>
+                  onResult(await context.push<String>('/edit')),
+              child: const Text('Formu aç'),
+            ),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/edit',
+        builder: (context, state) => TaskFormScreen(
+          projectId: 1,
+          taskId: 5,
+          initialTask: task,
+          api: api,
+        ),
+      ),
+    ]);
+
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.tap(find.text('Formu aç'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Lider onaylayınca görev silinir ve ekran kapanır',
+      (tester) async {
+    final api = FakeTaskApi(myRole: TeamRoles.leader);
+    String? result;
+    await openEditForm(tester, api, (value) => result = value);
+
+    await tester.tap(find.byTooltip('Görevi sil'));
+    await tester.pumpAndSettle();
+
+    // Önce onay penceresi; "Vazgeç" silmez
+    expect(find.text('Görevi sil'), findsWidgets);
+    await tester.tap(find.text('Vazgeç'));
+    await tester.pumpAndSettle();
+    expect(api.deleteCalls, 0);
+
+    // Tekrar aç, bu sefer "Sil"
+    await tester.tap(find.byTooltip('Görevi sil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sil'));
+    await tester.pumpAndSettle();
+
+    expect(api.deleteCalls, 1);
+    expect(result, 'Görev silindi.');
+    expect(find.text('Formu aç'), findsOneWidget); // panoya geri dönüldü
+  });
+
+  testWidgets('Lider olmayan üye silme butonunu görmez', (tester) async {
+    final api = FakeTaskApi(myRole: TeamRoles.member);
+    await openEditForm(tester, api, (_) {});
+
+    expect(find.text('Görevi Düzenle'), findsOneWidget);
+    expect(find.byTooltip('Görevi sil'), findsNothing);
   });
 }
