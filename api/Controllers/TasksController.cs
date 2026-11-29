@@ -157,25 +157,40 @@ public class TasksController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = task.Id }, created);
     }
 
-    // PUT /api/tasks/7  (tüm alanlar güncellenir)
+    // PUT /api/tasks/7 — görevin ekibindeki üyeler düzenleyebilir (tüm alanlar güncellenir)
     [HttpPut("tasks/{id:int}")]
     [ProducesResponseType(typeof(TaskDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<TaskDto>> Update(int id, TaskUpdateDto dto)
     {
-        // Güncellenecek kayıt takip edilerek çekilir (AsNoTracking yok)
-        var task = await _context.Tasks.FindAsync(id);
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+
+        // Görev, projesiyle birlikte (JOIN) ve takip edilerek çekilir:
+        // ekip Id'si projede, güncelleme için de görevin takip edilmesi gerekiyor
+        var task = await _context.Tasks
+            .Include(t => t.Project)
+            .FirstOrDefaultAsync(t => t.Id == id);
 
         if (task is null)
         {
             return NotFound(new { message = "Görev bulunamadı." });
         }
 
-        var assignedUserId = NormalizeUserId(dto.AssignedUserId);
-        if (!await AssignedUserExistsAsync(assignedUserId))
+        var teamId = task.Project.TeamId;
+
+        if (!await _teamAuth.IsMemberAsync(userId, teamId))
         {
-            ModelState.AddModelError(nameof(dto.AssignedUserId), "Atanan kullanıcı bulunamadı.");
+            return Forbidden("Sadece üyesi olduğunuz ekibin görevlerini düzenleyebilirsiniz.");
+        }
+
+        // Atanan kişi (varsa) bu ekibin üyesi olmalı → değilse alan hatası (400)
+        var assignedUserId = NormalizeUserId(dto.AssignedUserId);
+        if (!await IsTeamMemberAsync(assignedUserId, teamId))
+        {
+            ModelState.AddModelError(nameof(dto.AssignedUserId), "Atanan kişi bu projenin ekibinde değil.");
             return ValidationProblem(ModelState);
         }
 
@@ -192,18 +207,29 @@ public class TasksController : ControllerBase
         return Ok(await FindDtoAsync(id));
     }
 
-    // PATCH /api/tasks/7/status  (sadece durum; Kanban sürükle-bırak)
+    // PATCH /api/tasks/7/status — sadece durum (Kanban sürükle-bırak); ekip üyeleri
     [HttpPatch("tasks/{id:int}/status")]
     [ProducesResponseType(typeof(TaskDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<TaskDto>> UpdateStatus(int id, TaskStatusUpdateDto dto)
     {
-        var task = await _context.Tasks.FindAsync(id);
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+
+        var task = await _context.Tasks
+            .Include(t => t.Project)
+            .FirstOrDefaultAsync(t => t.Id == id);
 
         if (task is null)
         {
             return NotFound(new { message = "Görev bulunamadı." });
+        }
+
+        if (!await _teamAuth.IsMemberAsync(userId, task.Project.TeamId))
+        {
+            return Forbidden("Sadece üyesi olduğunuz ekibin görevlerini taşıyabilirsiniz.");
         }
 
         // Diğer alanlara dokunulmaz; EF sadece Status sütunu için UPDATE üretir
@@ -243,16 +269,7 @@ public class TasksController : ControllerBase
             .FirstOrDefaultAsync();
     }
 
-    // Atama yoksa (null) geçerli sayılır; varsa kullanıcı veritabanında olmalı
-    private async Task<bool> AssignedUserExistsAsync(string? userId)
-    {
-        if (userId is null)
-        {
-            return true;
-        }
-
-        return await _context.Users.AnyAsync(u => u.Id == userId);
-    }
+    
 
     // Boş veya sadece boşluk olan açıklamayı null olarak sakla
     private static string? NormalizeDescription(string? description)
