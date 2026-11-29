@@ -106,23 +106,35 @@ public class TasksController : ControllerBase
         return Ok(await FindDtoAsync(id));
     }
 
-    // POST /api/projects/5/tasks
+    // POST /api/projects/5/tasks — projenin ekibindeki üyeler görev ekleyebilir
     [HttpPost("projects/{projectId:int}/tasks")]
     [ProducesResponseType(typeof(TaskDto), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<TaskDto>> Create(int projectId, TaskCreateDto dto)
     {
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+
         // Olmayan projeye görev eklenmesin (yoksa veritabanı hatası → 500 olurdu)
-        if (!await _context.Projects.AnyAsync(p => p.Id == projectId))
+        var teamId = await GetProjectTeamIdAsync(projectId);
+        if (teamId is null)
         {
             return NotFound(new { message = "Proje bulunamadı." });
         }
 
-        var assignedUserId = NormalizeUserId(dto.AssignedUserId);
-        if (!await AssignedUserExistsAsync(assignedUserId))
+        // Önce yetki: ekip dışındaki biri "atanan kişi ekipte mi" bilgisini öğrenemesin
+        if (!await _teamAuth.IsMemberAsync(userId, teamId.Value))
         {
-            ModelState.AddModelError(nameof(dto.AssignedUserId), "Atanan kullanıcı bulunamadı.");
+            return Forbidden("Sadece üyesi olduğunuz ekibin projelerine görev ekleyebilirsiniz.");
+        }
+
+        // Atanan kişi (varsa) bu ekibin üyesi olmalı → değilse alan hatası (400)
+        var assignedUserId = NormalizeUserId(dto.AssignedUserId);
+        if (!await IsTeamMemberAsync(assignedUserId, teamId.Value))
+        {
+            ModelState.AddModelError(nameof(dto.AssignedUserId), "Atanan kişi bu projenin ekibinde değil.");
             return ValidationProblem(ModelState);
         }
 
