@@ -82,6 +82,14 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
     _loadProjects();
   }
 
+    // Proje Detayı (Kanban) ekranını açar.
+  // Geri dönünce liste yenilenir: görev sayısı değişmiş olabilir.
+  Future<void> _openDetail(Project project) async {
+    await context.push(AppRoutes.projectDetail(project.id));
+    if (!mounted) return;
+    _loadProjects();
+  }
+
   // Silmeden önce onay sorar; görevler de silineceği için uyarır
   Future<void> _confirmDelete(Project project) async {
     final colors = Theme.of(context).colorScheme;
@@ -262,8 +270,8 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
           '${project.taskCount} görev',
                     ?dates,
         ].join(' • ')),
-        // 5. haftada dokununca Proje Detayı (Kanban) açılacak; şimdilik düzenleme
-        onTap: () => _openForm(project: project),
+        // Dokununca Proje Detayı (Kanban) açılır; düzenleme menüden
+        onTap: () => _openDetail(project),
         trailing: PopupMenuButton<_ProjectAction>(
           tooltip: 'Seçenekler',
           onSelected: (action) {

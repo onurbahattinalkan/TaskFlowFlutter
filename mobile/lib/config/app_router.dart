@@ -5,6 +5,7 @@ import '../models/project.dart';
 import '../providers/auth_provider.dart';
 import '../screens/home_screen.dart';
 import '../screens/login_screen.dart';
+import '../screens/project_detail_screen.dart';
 import '../screens/project_form_screen.dart';
 import '../screens/project_list_screen.dart';
 import '../screens/register_screen.dart';
@@ -19,13 +20,15 @@ class AppRoutes {
   static const projects = '/projects';
   static const projectNew = '/projects/new';
   static String projectEdit(int id) => '/projects/$id/edit';
+  // Proje Detayı + Kanban (Onur, 5. hafta): /projects/5
+  static String projectDetail(int id) => '/projects/$id';
 
   static const splash = '/splash';
   static const login = '/login';
   static const register = '/register';
   static const home = '/';
   static const teams = '/teams';
-    // Ekip Detayı adresi: /teams/3
+  // Ekip Detayı adresi: /teams/3
   static String teamDetail(int id) => '$teams/$id';
 }
 
@@ -70,7 +73,7 @@ GoRouter createRouter(AuthProvider auth) {
         path: AppRoutes.register,
         builder: (context, state) => const RegisterScreen(),
       ),
-      // ---------- Projeler (Onur, 4. hafta) ----------
+            // ---------- Projeler (Onur, 4. hafta) ----------
       GoRoute(
         path: AppRoutes.projects,
         builder: (context, state) => const ProjectListScreen(),
@@ -87,6 +90,16 @@ GoRouter createRouter(AuthProvider auth) {
               projectId: int.parse(state.pathParameters['id']!),
               initialProject: state.extra as Project?,
             ),
+          ),
+          // /projects/5 → Proje Detayı + Kanban (Onur, 5. hafta)
+          // 'new' yukarıda tanımlı olduğu için /projects/new buraya düşmez
+          GoRoute(
+            path: ':id',
+            builder: (context, state) {
+              // Sayı değilse 0 → API "Proje bulunamadı." döner, ekran gösterir
+              final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
+              return ProjectDetailScreen(projectId: id);
+            },
           ),
         ],
       ),
