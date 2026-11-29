@@ -48,16 +48,27 @@ public class TasksController : ControllerBase
         CommentCount = t.Comments.Count
     };
 
-    // GET /api/projects/5/tasks
+    // GET /api/projects/5/tasks — sadece projenin ekibindeki üyeler (ve Admin)
     [HttpGet("projects/{projectId:int}/tasks")]
     [ProducesResponseType(typeof(IEnumerable<TaskDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<IEnumerable<TaskDto>>> GetByProject(int projectId)
     {
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+
         // Proje yoksa boş liste yerine 404: "görev yok" ile "proje yok" karışmasın
-        if (!await _context.Projects.AnyAsync(p => p.Id == projectId))
+        var teamId = await GetProjectTeamIdAsync(projectId);
+        if (teamId is null)
         {
             return NotFound(new { message = "Proje bulunamadı." });
+        }
+
+        // Görevleri sadece projenin ekibindekiler görebilir
+        if (!await _teamAuth.IsMemberAsync(userId, teamId.Value))
+        {
+            return Forbidden("Bu projenin ekibinde değilsiniz.");
         }
 
         var tasks = await _context.Tasks
@@ -70,20 +81,29 @@ public class TasksController : ControllerBase
         return Ok(tasks);
     }
 
-    // GET /api/tasks/7
+    // GET /api/tasks/7 — sadece görevin ekibindeki üyeler (ve Admin)
     [HttpGet("tasks/{id:int}")]
     [ProducesResponseType(typeof(TaskDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<TaskDto>> GetById(int id)
     {
-        var task = await FindDtoAsync(id);
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
 
-        if (task is null)
+        // Görev → proje → ekip; görev yoksa null
+        var teamId = await GetTaskTeamIdAsync(id);
+        if (teamId is null)
         {
             return NotFound(new { message = "Görev bulunamadı." });
         }
 
-        return Ok(task);
+        if (!await _teamAuth.IsMemberAsync(userId, teamId.Value))
+        {
+            return Forbidden("Bu görevin ekibinde değilsiniz.");
+        }
+
+        return Ok(await FindDtoAsync(id));
     }
 
     // POST /api/projects/5/tasks
