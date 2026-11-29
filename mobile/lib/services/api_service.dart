@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../models/json_dates.dart';
 import '../models/project.dart';
+import '../models/task_item.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
 import '../models/auth_user.dart';
@@ -116,7 +117,27 @@ class ApiService {
   }
 
 
+    // ---------- Görevler – Kanban (Onur, 5. hafta) ----------
 
+  // GET /api/projects/{projectId}/tasks (projenin tüm görevleri)
+  Future<List<TaskItem>> getProjectTasks(int projectId) async {
+    final response =
+        await _send(() => _dio.get('/api/projects/$projectId/tasks'));
+
+    final list = response.data as List<dynamic>;
+    return list
+        .map((item) => TaskItem.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  // PATCH /api/tasks/{id}/status (sadece durum; Kanban'da kart taşınınca)
+  Future<TaskItem> updateTaskStatus(int taskId, TaskStatus status) async {
+    final response = await _send(() => _dio.patch(
+          '/api/tasks/$taskId/status',
+          data: {'status': status.value},
+        ));
+    return TaskItem.fromJson(response.data as Map<String, dynamic>);
+  }
 
   // ---------- Ekipler ----------
 
