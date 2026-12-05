@@ -87,7 +87,7 @@ public class AdminController : ControllerBase
 
         return Ok(result);
     }
-    
+
 
 
     // PUT /api/admin/users/{id}/role — kullanıcının sistem rolünü değiştir (Admin / User)
@@ -145,6 +145,83 @@ public class AdminController : ControllerBase
 
         
     }
+
+
+    // POST /api/admin/users/{id}/lock — hesabı süresiz kilitle (Admin açana kadar)
+    [HttpPost("users/{id}/lock")]
+    [ProducesResponseType(typeof(AdminUserDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AdminUserDto>> Lock(string id)
+    {
+        var user = await _userManager.FindByIdAsync(id);
+        if (user is null)
+        {
+            return NotFound(new { message = "Kullanıcı bulunamadı." });
+        }
+
+        // Admin kendini kilitleyip sistemden atamasın
+        if (user.Id == GetCurrentUserId())
+        {
+            ModelState.AddModelError("id", "Kendi hesabınızı kilitleyemezsiniz.");
+            return ValidationProblem(ModelState);
+        }
+
+        // Kilit özelliği kapalı hesapta Identity kilit tarihini yazmaz; önce aç
+        var enableResult = await _userManager.SetLockoutEnabledAsync(user, true);
+        if (!enableResult.Succeeded)
+        {
+            return IdentityErrors(enableResult);
+        }
+
+        // 100 yıl sonrası = pratikte süresiz kilit (UTC, PostgreSQL timestamptz için)
+        var lockResult = await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddYears(100));
+        if (!lockResult.Succeeded)
+        {
+            return IdentityErrors(lockResult);
+        }
+
+        return Ok(await ToDtoAsync(user));
+    }
+
+
+    // POST /api/admin/users/{id}/unlock — kilidi aç (Admin kilidi veya 5 hatalı deneme kilidi)
+    [HttpPost("users/{id}/unlock")]
+    [ProducesResponseType(typeof(AdminUserDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AdminUserDto>> Unlock(string id)
+    {
+        var user = await _userManager.FindByIdAsync(id);
+        if (user is null)
+        {
+            return NotFound(new { message = "Kullanıcı bulunamadı." });
+        }
+
+        // Zaten kilitli değilse yapılacak bir şey yok
+        if (!await _userManager.IsLockedOutAsync(user))
+        {
+            ModelState.AddModelError("id", "Hesap zaten kilitli değil.");
+            return ValidationProblem(ModelState);
+        }
+
+        // Kilit tarihini kaldır: hesap hemen giriş yapabilir hale gelir
+        var unlockResult = await _userManager.SetLockoutEndDateAsync(user, null);
+        if (!unlockResult.Succeeded)
+        {
+            return IdentityErrors(unlockResult);
+        }
+
+        // Hatalı deneme sayacını sıfırla (açılır açılmaz tek hatada yeniden kilitlenmesin)
+        await _userManager.ResetAccessFailedCountAsync(user);
+
+        return Ok(await ToDtoAsync(user));
+    }
+
 
 
 
