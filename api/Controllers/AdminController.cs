@@ -6,6 +6,8 @@ using TaskFlowApi.Data;
 using TaskFlowApi.Dtos.Admin;
 using TaskFlowApi.Models;
 
+using Microsoft.IdentityModel.JsonWebTokens;
+
 namespace TaskFlowApi.Controllers;
 
 // Adres: /api/admin/...
@@ -85,4 +87,102 @@ public class AdminController : ControllerBase
 
         return Ok(result);
     }
+    
+
+
+    // PUT /api/admin/users/{id}/role — kullanıcının sistem rolünü değiştir (Admin / User)
+    [HttpPut("users/{id}/role")]
+    [ProducesResponseType(typeof(AdminUserDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AdminUserDto>> SetRole(string id, SetRoleDto dto)
+    {
+        var user = await _userManager.FindByIdAsync(id);
+        if (user is null)
+        {
+            return NotFound(new { message = "Kullanıcı bulunamadı." });
+        }
+
+        // Admin kendi rolünü değiştiremez (kendini User yapıp sistemi yöneticisiz bırakmasın)
+        if (user.Id == GetCurrentUserId())
+        {
+            ModelState.AddModelError(nameof(dto.Role), "Kendi rolünüzü değiştiremezsiniz.");
+            return ValidationProblem(ModelState);
+        }
+
+        var currentRoles = await _userManager.GetRolesAsync(user);
+
+        // Zaten sadece bu roldeyse yapılacak bir şey yok
+        if (currentRoles.Count == 1 && currentRoles[0] == dto.Role)
+        {
+            ModelState.AddModelError(nameof(dto.Role), "Kullanıcı zaten bu rolde.");
+            return ValidationProblem(ModelState);
+        }
+
+        // Eski rolleri kaldırma + yeni rolü ekleme tek transaction:
+        // biri başarısız olursa diğeri de geri alınır, kullanıcı rolsüz kalmaz
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        var removeResult = await _userManager.RemoveFromRolesAsync(user, currentRoles);
+        if (!removeResult.Succeeded)
+        {
+            return IdentityErrors(removeResult);
+        }
+
+        var addResult = await _userManager.AddToRoleAsync(user, dto.Role);
+        if (!addResult.Succeeded)
+        {
+            return IdentityErrors(addResult);
+        }
+
+        // İki işlem de başarılı: kalıcı hale getir
+        // (Commit çağrılmazsa transaction using bitince otomatik geri alınır)
+        await transaction.CommitAsync();
+
+        return Ok(await ToDtoAsync(user));
+
+        
+    }
+
+
+
+    // ---------- Yardımcılar ----------
+
+    // Tek bir kullanıcıyı DTO'ya çevirir (rol değiştirme / kilitleme sonrası cevap için)
+    private async Task<AdminUserDto> ToDtoAsync(ApplicationUser user)
+    {
+        // LockoutEnd gelecekteyse hesap şu an kilitli
+        var isLocked = user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow;
+
+        return new AdminUserDto
+        {
+            Id = user.Id,
+            UserName = user.UserName ?? string.Empty,
+            Email = user.Email ?? string.Empty,
+            FullName = user.FullName,
+            Roles = await _userManager.GetRolesAsync(user),
+            IsLocked = isLocked,
+            LockoutEnd = isLocked ? user.LockoutEnd : null
+        };
+    }
+
+    // İşlemi yapan Admin'in Id'si istemciden değil, doğrulanmış token'dan ("sub") okunur
+    private string? GetCurrentUserId()
+    {
+        return User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+    }
+
+    // Identity hatalarını ModelState'e ekleyip standart 400 cevabı döner
+    private ActionResult IdentityErrors(IdentityResult result)
+    {
+        foreach (var error in result.Errors)
+        {
+            ModelState.AddModelError(error.Code, error.Description);
+        }
+
+        return ValidationProblem(ModelState);
+    }
+
 }
