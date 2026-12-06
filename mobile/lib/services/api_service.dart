@@ -9,6 +9,9 @@ import '../models/auth_user.dart';
 
 import '../models/team.dart';
 
+import '../models/comment.dart';
+import '../models/user_profile.dart';
+
 // Uygulamanın API ile konuştuğu tek yer.
 // Ekranlar bu sınıfın metotlarını çağırır; adresler ve JSON dönüşümü burada.
 class ApiService {
@@ -198,6 +201,41 @@ class ApiService {
   // DELETE /api/tasks/{id} (sadece ekip lideri; değilse API 403 döner)
   Future<void> deleteTask(int taskId) async {
     await _send(() => _dio.delete('/api/tasks/$taskId'));
+  }
+
+  // ---------- Yorumlar (Onur, 6. hafta) ----------
+
+  // GET /api/tasks/{taskId}/comments (eskiden yeniye sıralı gelir)
+  Future<List<Comment>> getTaskComments(int taskId) async {
+    final response = await _send(() => _dio.get('/api/tasks/$taskId/comments'));
+
+    final list = response.data as List<dynamic>;
+    return list
+        .map((item) => Comment.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  // POST /api/tasks/{taskId}/comments
+  // Yazan kişi gönderilmez; API onu token'dan alır
+  Future<Comment> addComment(int taskId, String text) async {
+    final response = await _send(() => _dio.post(
+          '/api/tasks/$taskId/comments',
+          data: {'text': text},
+        ));
+    return Comment.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  // DELETE /api/comments/{id} (sadece yazan kişi veya Admin; değilse API 403 döner)
+  Future<void> deleteComment(int commentId) async {
+    await _send(() => _dio.delete('/api/comments/$commentId'));
+  }
+
+  // ---------- Profil (Onur, 6. hafta) ----------
+
+  // GET /api/profile (kullanıcı bilgileri + bana atanan görevler, tek istek)
+  Future<UserProfile> getProfile() async {
+    final response = await _send(() => _dio.get('/api/profile'));
+    return UserProfile.fromJson(response.data as Map<String, dynamic>);
   }
 
   // ---------- Ekipler ----------
