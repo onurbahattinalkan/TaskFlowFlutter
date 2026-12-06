@@ -25,7 +25,7 @@ class TaskCard extends StatelessWidget {
   // Bu kartın durumu şu an API'ye gönderiliyorsa menü yerine dönen simge
   final bool isBusy;
 
-  // Karta dokununca (Görev Detayı ekranı gelince bağlanacak)
+  // Karta dokununca (Görev Detayı ekranı açılır)
   final VoidCallback? onTap;
 
   static final _dateFormat = DateFormat('dd.MM.yyyy');

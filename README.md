@@ -150,8 +150,16 @@ Proje (Project) ve Görev (TaskItem) varlıkları için tam CRUD uç noktaları 
 | GET | `/api/tasks/{id}` | Tek görevi getirir |
 | PUT | `/api/tasks/{id}` | Görevi günceller |
 | DELETE | `/api/tasks/{id}` | Görevi siler |
+| GET | `/api/tasks/{taskId}/comments` | Görevin yorumlarını listeler |
+| POST | `/api/tasks/{taskId}/comments` | Göreve yorum ekler |
+| DELETE | `/api/comments/{id}` | Yorumu siler (yazan kişi veya Admin) |
+| GET | `/api/profile` | Giriş yapan kullanıcının bilgileri ve ona atanan görevler |
+| GET | `/api/admin/users?search=` | Kullanıcıları listeler (yalnızca Admin) |
+| PUT | `/api/admin/users/{id}/role` | Kullanıcının rolünü değiştirir (yalnızca Admin) |
+| POST | `/api/admin/users/{id}/lock` | Hesabı kilitler (yalnızca Admin) |
+| POST | `/api/admin/users/{id}/unlock` | Hesap kilidini açar (yalnızca Admin) |
 
-Ekip, yorum ve yönetici uç noktaları geliştikçe eklenecektir.
+Ekip uç noktaları geliştikçe eklenecektir.
 
 ## Klasör Yapısı
 

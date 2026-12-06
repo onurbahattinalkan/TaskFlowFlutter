@@ -74,10 +74,19 @@ public class AuthController : ControllerBase
             return Unauthorized(new { message = "E-posta veya şifre hatalı." });
         }
 
-        // Kilitli hesap (5 hatalı deneme veya ileride Admin kilidi)
+        // Kilitli hesap: iki sebebi olabilir, mesajı kilidin bitiş tarihine göre seçiyoruz
+        //   5 hatalı deneme → birkaç dakika sonra açılır
+        //   Admin kilidi    → 100 yıl sonra biter, yani yönetici açana kadar
         if (await _userManager.IsLockedOutAsync(user))
         {
-            return Unauthorized(new { message = "Hesabınız geçici olarak kilitlendi. Lütfen daha sonra tekrar deneyin." });
+            var lockoutEnd = await _userManager.GetLockoutEndDateAsync(user);
+            var isAdminLock = lockoutEnd > DateTimeOffset.UtcNow.AddDays(1);
+
+            var message = isAdminLock
+                ? "Hesabınız kilitlendi. Yönetici ile iletişime geçin."
+                : "Hesabınız geçici olarak kilitlendi. Lütfen birkaç dakika sonra tekrar deneyin.";
+
+            return Unauthorized(new { message });
         }
 
         // Girilen şifre veritabanındaki hash ile karşılaştırılır
@@ -118,20 +127,6 @@ public class AuthController : ControllerBase
             Roles = User.FindAll("role").Select(c => c.Value).ToList()
         });
     }
-
-
-    // GET /api/auth/admin-check — rol bazlı yetkiyi test etmek için.
-    // Admin değilse 403 döner. Admin API'si (6. hafta) gelince kaldırılabilir.
-    [Authorize(Roles = AppRoles.Admin)]
-    [HttpGet("admin-check")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public IActionResult AdminCheck()
-    {
-        return Ok(new { message = $"Admin yetkisi doğrulandı: {User.Identity?.Name}" });
-    }
-
 
 
     // Identity hatalarını ModelState'e ekleyip standart 400 cevabı döner

@@ -33,7 +33,7 @@ class KanbanColumn extends StatelessWidget {
   // Aşağı çekip yenileme
   final Future<void> Function() onRefresh;
 
-  // Karta dokununca (görev düzenleme formu açılır); null ise dokunma kapalı
+  // Karta dokununca (Görev Detayı açılır); null ise dokunma kapalı
   final void Function(TaskItem task)? onTaskTap;
 
   // Durumu API'ye gönderilmekte olan görevlerin id'leri

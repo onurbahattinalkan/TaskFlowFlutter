@@ -141,6 +141,19 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   }
 
 
+  // Karta dokununca Görev Detayı + Yorumlar açılır (Onur, 6. hafta).
+  // Dönünce pano yenilenir: görev orada düzenlenmiş/silinmiş
+  // veya yorum sayısı değişmiş olabilir. Silindiyse mesaj gelir.
+  Future<void> _openTaskDetail(TaskItem task) async {
+    final message = await context.push<String>(
+      AppRoutes.taskDetail(widget.projectId, task.id),
+      extra: task,
+    );
+    if (!mounted) return;
+    if (message != null) _showMessage(message);
+    _load();
+  }
+
   List<TaskItem> _tasksOf(TaskStatus status) =>
       _tasks.where((t) => t.status == status).toList();
 
@@ -292,7 +305,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 busyTaskIds: _busyTaskIds,
                 onStatusChange: _changeStatus,
                 onRefresh: _load,
-                onTaskTap: (task) => _openTaskForm(task: task),
+                onTaskTap: _openTaskDetail,
                 enableDrag: true,
               ),
             ),
@@ -329,7 +342,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       busyTaskIds: _busyTaskIds,
                       onStatusChange: _changeStatus,
                       onRefresh: _load,
-                      onTaskTap: (task) => _openTaskForm(task: task),
+                      onTaskTap: _openTaskDetail,
                       showHeader: false,
                     ),
                   ),
