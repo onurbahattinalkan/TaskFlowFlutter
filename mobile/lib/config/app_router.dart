@@ -11,7 +11,9 @@ import '../screens/project_form_screen.dart';
 import '../screens/project_list_screen.dart';
 import '../screens/register_screen.dart';
 import '../screens/splash_screen.dart';
+import '../screens/task_detail_screen.dart';
 import '../screens/task_form_screen.dart';
+import '../screens/profile_screen.dart';
 import '../screens/team_detail_screen.dart';
 
 // Ekran adresleri; yazım hatası olmasın diye sabit
@@ -31,6 +33,12 @@ class AppRoutes {
   // Görev düzenleme: /projects/5/tasks/7/edit
   static String taskEdit(int projectId, int taskId) =>
       '/projects/$projectId/tasks/$taskId/edit';
+
+  // ---------- Görev Detayı + Profil (Onur, 6. hafta) ----------
+  // Görev Detayı + Yorumlar: /projects/5/tasks/7
+  static String taskDetail(int projectId, int taskId) =>
+      '/projects/$projectId/tasks/$taskId';
+  static const profile = '/profile';
 
   static const splash = '/splash';
   static const login = '/login';
@@ -133,6 +141,21 @@ GoRouter createRouter(AuthProvider auth) {
                   isAdmin: auth.user?.isAdmin ?? false,
                 ),
               ),
+              // /projects/5/tasks/7 → Görev Detayı + Yorumlar (Onur, 6. hafta)
+              // 'tasks/new' ve '.../edit' yukarıda olduğu için önce onlar eşleşir.
+              // Panodan gelirse görev extra ile taşınır; Profil'den gelirse API'den çekilir.
+              GoRoute(
+                path: 'tasks/:taskId',
+                builder: (context, state) => TaskDetailScreen(
+                  projectId:
+                      int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+                  taskId:
+                      int.tryParse(state.pathParameters['taskId'] ?? '') ?? 0,
+                  initialTask: state.extra as TaskItem?,
+                  currentUserId: auth.user?.id ?? '',
+                  isAdmin: auth.user?.isAdmin ?? false,
+                ),
+              ),
             ]
 
           ),
@@ -142,6 +165,11 @@ GoRouter createRouter(AuthProvider auth) {
       GoRoute(
         path: AppRoutes.home,
         builder: (context, state) => const HomeScreen(),
+      ),
+      // Profil: kullanıcı bilgileri + bana atanan görevler (Onur, 6. hafta)
+      GoRoute(
+        path: AppRoutes.profile,
+        builder: (context, state) => const ProfileScreen(),
       ),
             GoRoute(
         path: AppRoutes.teams,

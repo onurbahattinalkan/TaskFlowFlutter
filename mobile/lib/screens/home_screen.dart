@@ -133,6 +133,11 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('TaskFlow Mobil'),
         actions: [
           IconButton(
+            tooltip: 'Profilim',
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: () => context.push(AppRoutes.profile),
+          ),
+          IconButton(
             tooltip: 'Çıkış yap',
             icon: const Icon(Icons.logout),
             onPressed: _confirmLogout,
@@ -204,7 +209,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           leading:
                               Icon(Icons.phone_android, color: colors.primary),
                           title: const Text('Sürüm'),
-                          subtitle: const Text('3. hafta: giriş ve oturum'),
+                          subtitle:
+                              const Text('6. hafta: görev detayı, yorumlar, profil'),
                         ),
                       ),
 
@@ -217,6 +223,18 @@ class _HomeScreenState extends State<HomeScreen> {
                           subtitle: const Text('Listele, ekle, düzenle, sil'),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => context.push(AppRoutes.projects),
+                        ),
+                      ),
+
+                      // Profil ekranına geçiş (Onur, 6. hafta)
+                      Card(
+                        child: ListTile(
+                          leading: Icon(Icons.account_circle_outlined,
+                              color: colors.primary),
+                          title: const Text('Profilim'),
+                          subtitle: const Text('Bilgilerim ve bana atanan görevler'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => context.push(AppRoutes.profile),
                         ),
                       ),
                     ],
