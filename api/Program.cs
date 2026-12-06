@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 
+using Microsoft.IdentityModel.JsonWebTokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -114,6 +115,38 @@ builder.Services
             NameClaimType = "name",
             RoleClaimType = "role"
         };
+
+
+        // Token imza/süre açısından geçerli olsa bile, kullanıcı o arada
+        // kilitlendiyse veya silindiyse isteği reddet (Admin kilidi hemen etkili olsun)
+        options.Events = new JwtBearerEvents
+        {
+            // İmza ve süre kontrolünden SONRA, controller'dan ÖNCE çalışır
+            OnTokenValidated = async context =>
+            {
+                // MapInboundClaims = false olduğu için Id kısa adla ("sub") duruyor
+                var userId = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+                if (userId is null)
+                {
+                    context.Fail("Token'da kullanıcı bilgisi yok.");
+                    return;
+                }
+
+                // Olay metodunda constructor yok; servisi isteğin kendi kapsamından al
+                var userManager = context.HttpContext.RequestServices
+                    .GetRequiredService<UserManager<ApplicationUser>>();
+
+                var user = await userManager.FindByIdAsync(userId);
+
+                // Kullanıcı silinmiş veya kilitliyse token geçersiz sayılır → 401
+                // (mobil interceptor 401 alınca oturumu kapatıyor)
+                if (user is null || await userManager.IsLockedOutAsync(user))
+                {
+                    context.Fail("Hesap kilitli veya bulunamadı.");
+                }
+            }
+        };
+
     });
 
 // Yetkilendirme: aksi belirtilmedikçe tüm uç noktalar giriş ister (secure by default)
