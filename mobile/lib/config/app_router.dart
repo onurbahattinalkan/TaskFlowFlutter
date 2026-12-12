@@ -1,3 +1,5 @@
+import '../screens/admin/admin_panel_screen.dart';
+
 import 'package:go_router/go_router.dart';
 import '../screens/teams_screen.dart';
 
@@ -47,6 +49,10 @@ class AppRoutes {
   static const teams = '/teams';
   // Ekip Detayı adresi: /teams/3
   static String teamDetail(int id) => '$teams/$id';
+
+  
+  // ---------- Yönetim Paneli (Zeynep, 7. hafta) – yalnızca Admin ----------
+  static const admin = '/admin';
 }
 
 // Oturum durumuna göre yönlendiren router.
@@ -59,6 +65,10 @@ GoRouter createRouter(AuthProvider auth) {
       final location = state.matchedLocation;
       final onAuthPage =
           location == AppRoutes.login || location == AppRoutes.register;
+            // /admin veya /admin/... adresleri (ileride eklenecek alt sayfalar dahil).
+      // '/admin/' ile kontrol: '/administrator' gibi bir adres yanlışlıkla eşleşmesin
+      final onAdminPage = location == AppRoutes.admin ||
+          location.startsWith('${AppRoutes.admin}/');
 
       switch (auth.status) {
         // Token henüz okunuyor: yükleniyor ekranında bekle
@@ -72,6 +82,10 @@ GoRouter createRouter(AuthProvider auth) {
         // Giriş yapılmış: giriş/kayıt/yükleniyor ekranında durmasın
         case AuthStatus.authenticated:
           if (onAuthPage || location == AppRoutes.splash) {
+            return AppRoutes.home;
+          }
+          // Yetkisiz erişim: Admin olmayan yönetim sayfasına giremez → ana sayfa
+          if (onAdminPage && !auth.isAdmin) {
             return AppRoutes.home;
           }
           return null; // null = olduğu yerde kal
@@ -138,7 +152,7 @@ GoRouter createRouter(AuthProvider auth) {
                   taskId:
                       int.tryParse(state.pathParameters['taskId'] ?? '') ?? 0,
                   initialTask: state.extra as TaskItem?,
-                  isAdmin: auth.user?.isAdmin ?? false,
+                  isAdmin: auth.isAdmin,
                 ),
               ),
               // /projects/5/tasks/7 → Görev Detayı + Yorumlar (Onur, 6. hafta)
@@ -161,7 +175,6 @@ GoRouter createRouter(AuthProvider auth) {
           ),
         ],
       ),
-
       GoRoute(
         path: AppRoutes.home,
         builder: (context, state) => const HomeScreen(),
@@ -185,6 +198,12 @@ GoRouter createRouter(AuthProvider auth) {
           },
         ),
         ],
+      ),
+      // ---------- Yönetim Paneli (Zeynep, 7. hafta) ----------
+      // Koruma yukarıdaki redirect'te; Admin değilse buraya hiç gelinmez
+      GoRoute(
+        path: AppRoutes.admin,
+        builder: (context, state) => const AdminPanelScreen(),
       ),
     ],
   );
