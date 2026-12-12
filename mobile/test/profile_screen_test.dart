@@ -141,4 +141,40 @@ void main() {
     expect(find.text('Onur Alkan'), findsOneWidget);
     expect(find.text('Yorum ekranı'), findsOneWidget);
   });
+
+  // ---- 7. hafta: arama ----
+
+  testWidgets('Arama görev adına göre süzüyor', (tester) async {
+    await pumpProfile(tester, FakeApiService(sampleProfile()));
+
+    await tester.enterText(find.byType(TextField), 'yorum');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Yorum ekranı'), findsOneWidget);
+    expect(find.text('Profil ekranı'), findsNothing);
+    expect(find.text('Giriş ekranı'), findsNothing);
+    expect(find.text('1 / 3 görev gösteriliyor'), findsOneWidget);
+  });
+
+  testWidgets('Arama + durum birlikte; eşleşme yoksa mesaj ve temizle',
+      (tester) async {
+    await pumpProfile(tester, FakeApiService(sampleProfile()));
+
+    // "ekranı" üç görevde de geçiyor, Tamamlandı seçilince tek görev kalır
+    await tester.enterText(find.byType(TextField), 'ekranı');
+    await tester.tap(find.text('Tamamlandı (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Giriş ekranı'), findsOneWidget);
+    expect(find.text('Yorum ekranı'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'olmayan');
+    await tester.pumpAndSettle();
+    expect(find.text('Filtreye uyan görevin yok.'), findsOneWidget);
+
+    await tester.tap(find.text('Filtreleri temizle'));
+    await tester.pumpAndSettle();
+    expect(find.text('Yorum ekranı'), findsOneWidget);
+    expect(find.text('Profil ekranı'), findsOneWidget);
+    expect(find.text('Giriş ekranı'), findsOneWidget);
+  });
 }
