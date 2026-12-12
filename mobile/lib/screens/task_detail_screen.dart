@@ -12,6 +12,7 @@ import '../utils/comment_validators.dart';
 import '../utils/task_dates.dart';
 import '../widgets/comment_tile.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/state_views.dart';
 import '../widgets/status_chip.dart';
 import '../widgets/task_status_style.dart';
 
@@ -282,30 +283,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
     // Panodan görev gelmediyse (ör. Profil'den açıldı) ilk yüklemeyi bekle
     if (task == null && _isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const LoadingView(message: 'Görev yükleniyor...');
     }
 
     // Görev hiç yüklenemediyse: hata + tekrar dene
     if (task == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ErrorBanner(message: _loadError ?? 'Görev yüklenemedi.'),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _retry,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Tekrar dene'),
-                ),
-              ],
-            ),
-          ),
-        ),
+      return ErrorView(
+        message: _loadError ?? 'Görev yüklenemedi.',
+        onRetry: _retry,
       );
     }
 
@@ -501,21 +486,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
 
     if (_comments.isEmpty) {
-      final colors = Theme.of(context).colorScheme;
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 24),
-          child: Column(
-            children: [
-              Icon(Icons.forum_outlined, size: 40, color: colors.outline),
-              const SizedBox(height: 8),
-              Text(
-                'Henüz yorum yok.\nİlk yorumu sen yaz.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colors.onSurfaceVariant),
-              ),
-            ],
-          ),
+      return const [
+        EmptyView(
+          icon: Icons.forum_outlined,
+          iconSize: 40,
+          message: 'Henüz yorum yok.\nİlk yorumu sen yaz.',
+          padding: EdgeInsets.symmetric(vertical: 24),
         ),
       ];
     }

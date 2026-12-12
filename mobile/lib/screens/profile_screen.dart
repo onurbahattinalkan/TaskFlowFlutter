@@ -8,13 +8,17 @@ import '../models/user_profile.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../utils/task_dates.dart';
+import '../utils/task_filter.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/state_views.dart';
 import '../widgets/status_chip.dart';
+import '../widgets/task_filter_bar.dart';
 import '../widgets/task_status_style.dart';
 import '../widgets/user_avatar.dart';
 
 // Profil: kullanıcı bilgileri, ekip sayıları ve bana atanan görevler.
-// Görevler duruma göre filtrelenebilir; göreve dokununca Görev Detayı açılır.
+// Görevlerde arama ve duruma göre filtre var (Onur, 7. hafta);
+// göreve dokununca Görev Detayı açılır.
 // Geniş ekranda bilgiler solda, görevler sağda.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.api});
@@ -35,8 +39,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isLoading = true;
   String? _errorMessage;
 
-  // Seçili durum filtresi; null = tüm görevler
-  TaskStatus? _filter;
+  // Arama + durum filtresi; başta filtre yok (tüm görevler)
+  TaskFilter _filter = const TaskFilter();
 
   @override
   void initState() {
@@ -95,32 +99,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildBody() {
+    // 1) Yükleniyor
     if (_isLoading && _profile == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const LoadingView(message: 'Profil yükleniyor...');
     }
 
     final profile = _profile;
 
+    // 2) Hata: profil hiç yüklenemedi
     if (profile == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ErrorBanner(message: _errorMessage ?? 'Profil yüklenemedi.'),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _retry,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Tekrar dene'),
-                ),
-              ],
-            ),
-          ),
-        ),
+      return ErrorView(
+        message: _errorMessage ?? 'Profil yüklenemedi.',
+        onRetry: _retry,
       );
     }
 
@@ -186,7 +176,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           children: [
             // Yenilemede hata olursa eski bilgiler kalır, üstte uyarı çıkar
             if (_errorMessage != null) ...[
-              ErrorBanner(message: _errorMessage!),
+              ErrorBanner(message: _errorMessage!, onRetry: () => _load()),
               const SizedBox(height: 12),
             ],
             UserAvatar(fullName: profile.fullName, radius: 36, highlight: true),
@@ -250,11 +240,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // Başlık + durum filtreleri + görev satırları
+  // Arama: görev adında, proje adında veya ekip adında geçiyorsa
+  bool _matches(AssignedTask task) =>
+      _filter.matchesStatus(task.status) &&
+      _filter.matchesText([task.title, task.projectName, task.teamName]);
+
+  // Başlık + arama/filtre + görev satırları
   List<Widget> _buildTaskSection(UserProfile profile) {
-    final tasks = _filter == null
-        ? profile.assignedTasks
-        : profile.assignedTasks.where((t) => t.status == _filter).toList();
+    final allTasks = profile.assignedTasks;
+    final tasks = allTasks.where(_matches).toList();
 
     return [
       Text(
@@ -262,28 +256,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
         style: Theme.of(context).textTheme.titleMedium,
       ),
       const SizedBox(height: 8),
-      // Filtre çipleri: parantez içinde o durumdaki görev sayısı
-      Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          ChoiceChip(
-            label: Text('Tümü (${profile.assignedTasks.length})'),
-            selected: _filter == null,
-            onSelected: (_) => setState(() => _filter = null),
-          ),
-          for (final status in TaskStatus.values)
-            ChoiceChip(
-              avatar: Icon(status.icon, size: 18),
-              label: Text('${status.label} (${profile.countOf(status)})'),
-              selected: _filter == status,
-              onSelected: (_) => setState(() => _filter = status),
-            ),
-        ],
-      ),
+      // Hiç görev yoksa arama/filtre gösterilmez
+      if (allTasks.isNotEmpty)
+        TaskFilterBar(
+          filter: _filter,
+          onChanged: (filter) => setState(() => _filter = filter),
+          // Burada hepsi zaten bana atanmış
+          showOnlyMine: false,
+          hintText: 'Görev, proje veya ekip ara',
+          // Çiplerde parantez içinde o durumdaki görev sayısı
+          statusCounts: {
+            for (final status in TaskStatus.values)
+              status: profile.countOf(status),
+          },
+          totalCount: allTasks.length,
+          resultCount: tasks.length,
+          // Sayfa zaten kaydırıldığı için çipler alt satıra geçebilir
+          scrollableChips: false,
+        ),
       const SizedBox(height: 12),
       if (tasks.isEmpty)
-        _buildEmpty(hasAnyTask: profile.assignedTasks.isNotEmpty)
+        _buildEmpty(hasAnyTask: allTasks.isNotEmpty)
       else
         for (final task in tasks)
           _AssignedTaskTile(
@@ -294,26 +287,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ];
   }
 
+  // Hiç görevi yoksa farklı, filtre sonucu boşsa farklı mesaj
+  // ("Filtreleri temizle" butonu filtre çubuğunda)
   Widget _buildEmpty({required bool hasAnyTask}) {
-    final colors = Theme.of(context).colorScheme;
+    if (hasAnyTask) {
+      return const EmptyView(
+        icon: Icons.search_off,
+        iconSize: 48,
+        message: 'Filtreye uyan görevin yok.',
+      );
+    }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32),
-      child: Column(
-        children: [
-          Icon(Icons.assignment_turned_in_outlined,
-              size: 48, color: colors.outline),
-          const SizedBox(height: 8),
-          Text(
-            // Hiç görevi yoksa farklı, filtre sonucu boşsa farklı mesaj
-            hasAnyTask
-                ? 'Bu durumda görevin yok.'
-                : 'Sana atanmış görev yok.\nEkip liderin görev atadığında burada görünür.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: colors.onSurfaceVariant),
-          ),
-        ],
-      ),
+    return const EmptyView(
+      icon: Icons.assignment_turned_in_outlined,
+      iconSize: 48,
+      message:
+          'Sana atanmış görev yok.\nEkip liderin görev atadığında burada görünür.',
     );
   }
 }
