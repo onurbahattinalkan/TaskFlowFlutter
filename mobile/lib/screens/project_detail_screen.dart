@@ -7,18 +7,30 @@ import '../models/project.dart';
 import '../models/task_item.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
+import '../utils/task_filter.dart';
 import '../widgets/error_banner.dart';
 import '../widgets/kanban_column.dart';
+import '../widgets/state_views.dart';
+import '../widgets/task_filter_bar.dart';
 import '../widgets/task_status_style.dart';
 
 // Proje Detayı: üstte proje bilgileri ve ilerleme,
 // altta Kanban panosu (Yapılacak / Devam Ediyor / Tamamlandı).
 // Geniş ekranda 3 sütun yan yana (sürükle-bırak),
 // telefonda her sütun bir sekme (kart menüsünden taşıma).
+// Panonun üstünde arama + filtre (durum, bana atananlar) var (Onur, 7. hafta).
 class ProjectDetailScreen extends StatefulWidget {
-  const ProjectDetailScreen({super.key, required this.projectId, this.api});
+  const ProjectDetailScreen({
+    super.key,
+    required this.projectId,
+    this.currentUserId = '',
+    this.api,
+  });
 
   final int projectId;
+
+  // Giriş yapan kullanıcı ("Bana atananlar" filtresi için; router verir)
+  final String currentUserId;
 
   // Testte sahte servis verilebilsin diye dışarıdan alınabilir
   final ApiService? api;
@@ -42,6 +54,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
 
   // Durumu API'ye gönderilmekte olan görevler (aynı karta iki kez basılmasın)
   final Set<int> _busyTaskIds = {};
+
+  // Arama + filtre ayarları; başta filtre yok (tüm görevler)
+  TaskFilter _filter = const TaskFilter();
 
   @override
   void initState() {
@@ -154,8 +169,17 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     _load();
   }
 
+  // Filtreye uyan görevler (pano bunları gösterir)
+  List<TaskItem> get _visibleTasks =>
+      _filter.apply(_tasks, currentUserId: widget.currentUserId);
+
+  // Bir sütunun görevleri: filtreye uyan ve o durumda olanlar
   List<TaskItem> _tasksOf(TaskStatus status) =>
-      _tasks.where((t) => t.status == status).toList();
+      _visibleTasks.where((t) => t.status == status).toList();
+
+  // Filtre açıkken boş sütunda "görev yok" yerine bu yazar
+  String? get _columnEmptyText =>
+      _filter.isActive ? 'Filtreye uyan görev yok' : null;
 
   @override
   Widget build(BuildContext context) {
@@ -174,33 +198,18 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   }
 
   Widget _buildBody() {
+    // 1) Yükleniyor
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const LoadingView(message: 'Görevler yükleniyor...');
     }
 
     final project = _project;
 
-    // Proje yüklenemediyse: hata + tekrar dene
+    // 2) Hata: proje yüklenemediyse hata + tekrar dene
     if (project == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ErrorBanner(message: _errorMessage ?? 'Proje yüklenemedi.'),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _retry,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Tekrar dene'),
-                ),
-              ],
-            ),
-          ),
-        ),
+      return ErrorView(
+        message: _errorMessage ?? 'Proje yüklenemedi.',
+        onRetry: _retry,
       );
     }
 
@@ -208,26 +217,104 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= _wideLayoutWidth;
+        // Aramada klavye açıkken başlık kartı gizlenir, pano sığsın
+        final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: _buildHeader(project),
-            ),
+            if (!isKeyboardOpen)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: _buildHeader(project),
+              )
+            else
+              const SizedBox(height: 8),
             // Yenilemede hata olursa eski pano kalır, üstte uyarı çıkar
             if (_errorMessage != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: ErrorBanner(message: _errorMessage!),
+                child: ErrorBanner(
+                  message: _errorMessage!,
+                  onRetry: () => _load(),
+                ),
               ),
-            Expanded(
-              child: isWide ? _buildWideBoard() : _buildTabbedBoard(),
-            ),
+            // Hiç görev yoksa aranacak bir şey de yok, filtre gizlenir
+            if (_tasks.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: TaskFilterBar(
+                  filter: _filter,
+                  onChanged: (filter) => setState(() => _filter = filter),
+                  showOnlyMine: widget.currentUserId.isNotEmpty,
+                  totalCount: _tasks.length,
+                  resultCount: _visibleTasks.length,
+                ),
+              ),
+            Expanded(child: _buildBoard(isWide)),
           ],
         );
       },
+    );
+  }
+
+  // Panonun hangi hâlde gösterileceğini seçer
+  Widget _buildBoard(bool isWide) {
+    // 3) Boş: projede hiç görev yok
+    if (_tasks.isEmpty) {
+      return _buildEmptyBoard(
+        const EmptyView(
+          icon: Icons.assignment_outlined,
+          message:
+              'Sağ alttaki "Yeni Görev" butonuyla ilk görevi ekleyebilirsin.',
+        ),
+      );
+    }
+
+    // 4) Boş: görev var ama hiçbiri filtreye uymuyor
+    // ("Filtreleri temizle" butonu filtre çubuğunda)
+    if (_visibleTasks.isEmpty) {
+      return _buildEmptyBoard(
+        const EmptyView(
+          icon: Icons.search_off,
+          title: 'Filtreye uyan görev yok',
+          message: 'Aramanı değiştir ya da filtreleri temizle.',
+        ),
+      );
+    }
+
+    // 5) Tek durum seçiliyse sadece o sütun, tam genişlikte
+    final status = _filter.status;
+    if (status != null) return _buildSingleColumn(status);
+
+    return isWide ? _buildWideBoard() : _buildTabbedBoard();
+  }
+
+  // Boş durumda da aşağı çekip yenilenebilsin diye ListView içinde
+  Widget _buildEmptyBoard(Widget child) {
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+        children: [child],
+      ),
+    );
+  }
+
+  // Durum filtresi seçiliyken: tek sütun (sekme ve sürükleme yok)
+  Widget _buildSingleColumn(TaskStatus status) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: KanbanColumn(
+        status: status,
+        tasks: _tasksOf(status),
+        busyTaskIds: _busyTaskIds,
+        onStatusChange: _changeStatus,
+        onRefresh: _load,
+        onTaskTap: _openTaskDetail,
+        emptyText: _columnEmptyText,
+      ),
     );
   }
 
@@ -236,8 +323,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
+    // İlerleme filtreden bağımsız: projenin tüm görevleri sayılır
     final total = _tasks.length;
-    final done = _tasksOf(TaskStatus.done).length;
+    final done = _tasks.where((t) => t.status == TaskStatus.done).length;
     final dates = _dateRange(project);
     final description = project.description;
 
@@ -307,6 +395,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 onRefresh: _load,
                 onTaskTap: _openTaskDetail,
                 enableDrag: true,
+                emptyText: _columnEmptyText,
               ),
             ),
           ],
@@ -344,6 +433,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       onRefresh: _load,
                       onTaskTap: _openTaskDetail,
                       showHeader: false,
+                      emptyText: _columnEmptyText,
                     ),
                   ),
               ],
