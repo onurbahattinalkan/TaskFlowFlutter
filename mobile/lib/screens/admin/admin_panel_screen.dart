@@ -26,11 +26,11 @@ class AdminPanelScreen extends StatelessWidget {
                 // Kullanıcı yönetimi: liste, rol atama, kilitleme (6. adımda açılacak)
                 Card(
                   child: ListTile(
-                    enabled: false,
                     leading: Icon(Icons.manage_accounts, color: colors.primary),
                     title: const Text('Kullanıcılar'),
                     subtitle: const Text('Rol atama, hesap kilitleme'),
                     trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push(AppRoutes.adminUsers),
                   ),
                 ),
 

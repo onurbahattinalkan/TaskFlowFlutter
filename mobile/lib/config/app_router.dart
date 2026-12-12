@@ -2,6 +2,7 @@ import '../screens/admin/admin_panel_screen.dart';
 
 import 'package:go_router/go_router.dart';
 import '../screens/teams_screen.dart';
+import '../screens/admin/admin_users_screen.dart';
 
 import '../models/project.dart';
 import '../models/task_item.dart';
@@ -53,6 +54,7 @@ class AppRoutes {
   
   // ---------- Yönetim Paneli (Zeynep, 7. hafta) – yalnızca Admin ----------
   static const admin = '/admin';
+  static const adminUsers = '/admin/users';
 }
 
 // Oturum durumuna göre yönlendiren router.
@@ -199,11 +201,19 @@ GoRouter createRouter(AuthProvider auth) {
         ),
         ],
       ),
-      // ---------- Yönetim Paneli (Zeynep, 7. hafta) ----------
+            // ---------- Yönetim Paneli (Zeynep, 7. hafta) ----------
       // Koruma yukarıdaki redirect'te; Admin değilse buraya hiç gelinmez
       GoRoute(
         path: AppRoutes.admin,
         builder: (context, state) => const AdminPanelScreen(),
+        routes: [
+          // /admin/users → Kullanıcı yönetimi
+          // '/admin/' ile başladığı için aynı koruma bunu da kapsıyor
+          GoRoute(
+            path: 'users',
+            builder: (context, state) => const AdminUsersScreen(),
+          ),
+        ],
       ),
     ],
   );
