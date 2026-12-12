@@ -1,5 +1,14 @@
 import 'package:jwt_decoder/jwt_decoder.dart';
 
+
+// Sistem rolleri; API'deki AppRoles sınıfıyla birebir aynı yazılmalı
+class AppRoles {
+  AppRoles._(); // nesne oluşturulmasın, sadece sabitler
+
+  static const admin = 'Admin';
+  static const user = 'User';
+}
+
 // Giriş yapmış kullanıcının bilgileri (şifre yok)
 class AuthUser {
   final String id;
@@ -17,7 +26,7 @@ class AuthUser {
   });
 
   // Rol bazlı menü için (Admin paneli ileride)
-  bool get isAdmin => roles.contains('Admin');
+  bool get isAdmin => roles.contains(AppRoles.admin);
 
   // Login/register cevabından (AuthResponseDto) üretir
   factory AuthUser.fromJson(Map<String, dynamic> json) {

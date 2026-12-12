@@ -29,6 +29,8 @@ class AuthProvider extends ChangeNotifier {
   AuthStatus get status => _status;
   AuthUser? get user => _user;
   bool get isLoggedIn => _status == AuthStatus.authenticated;
+  // Giriş yapan kişi Admin mi? Oturum yoksa false
+  bool get isAdmin => _user?.isAdmin ?? false;
 
   // Uygulama açılırken bir kez çağrılır: kayıtlı oturumu geri yükler
   Future<void> init() async {

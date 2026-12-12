@@ -125,8 +125,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final textTheme = Theme.of(context).textTheme;
     final isTesting = _status == ConnectionStatus.testing;
 
-    // Giriş yapan kullanıcı; değişirse ekran yeniden çizilir
-    final user = context.watch<AuthProvider>().user;
+    /// Giriş yapan kullanıcı ve rolü; oturum değişirse ekran yeniden çizilir
+    final auth = context.watch<AuthProvider>();
+    final user = auth.user;
 
     return Scaffold(
       appBar: AppBar(
@@ -170,6 +171,26 @@ class _HomeScreenState extends State<HomeScreen> {
                             ?.copyWith(color: colors.onSurfaceVariant),
                       ),
                       const SizedBox(height: 16),
+                  
+                    // Rol bazlı menü (Zeynep, 7. hafta): kart yalnızca Admin'e eklenir.
+                    // Liste içi "if": koşul false ise kart listeye hiç girmez
+                    if (auth.isAdmin)
+                      Card(
+                        // Diğer kartlardan ayrılsın diye vurgulu renk
+                        color: colors.primaryContainer,
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.admin_panel_settings,
+                            color: colors.onPrimaryContainer,
+                          ),
+                          title: const Text('Yönetim Paneli'),
+                          subtitle: const Text(
+                              'Kullanıcılar, roller, tüm ekip ve projeler'),
+                          trailing: const Icon(Icons.chevron_right),
+                          // push: geri tuşu ana sayfaya dönsün
+                          onTap: () => context.push(AppRoutes.admin),
+                        ),
+                      ),
 
                       // --dart-define ile verilen API adresi
                       Card(

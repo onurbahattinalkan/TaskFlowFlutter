@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../models/admin_user.dart';
 
 import '../models/json_dates.dart';
 import '../models/project.dart';
@@ -286,6 +287,50 @@ class ApiService {
     return TeamDetail.fromJson(response.data as Map<String, dynamic>);
   }
 
+
+  // ---------- Yönetim – yalnızca Admin (Zeynep, 7. hafta) ----------
+  // Admin olmayan biri çağırırsa API 403 döner → ApiException
+
+  // GET /api/admin/users?search=ali (arama boşsa tüm kullanıcılar)
+  Future<List<AdminUser>> getAdminUsers({String? search}) async {
+    final term = search?.trim();
+
+    final response = await _send(() => _dio.get(
+          '/api/admin/users',
+          // Boş arama gönderilmesin; API "search yoksa hepsi" mantığıyla çalışıyor
+          queryParameters:
+              (term == null || term.isEmpty) ? null : {'search': term},
+        ));
+
+    final list = response.data as List<dynamic>;
+    return list
+        .map((item) => AdminUser.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  // PUT /api/admin/users/{id}/role → güncel kullanıcıyı döner
+  // role: AppRoles.admin veya AppRoles.user
+  Future<AdminUser> setUserRole(String userId, String role) async {
+    final response = await _send(() => _dio.put(
+          '/api/admin/users/$userId/role',
+          data: {'role': role},
+        ));
+    return AdminUser.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  // POST /api/admin/users/{id}/lock (süresiz kilit, Admin açana kadar)
+  Future<AdminUser> lockUser(String userId) async {
+    final response =
+        await _send(() => _dio.post('/api/admin/users/$userId/lock'));
+    return AdminUser.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  // POST /api/admin/users/{id}/unlock (kilidi açar, hatalı deneme sayacını sıfırlar)
+  Future<AdminUser> unlockUser(String userId) async {
+    final response =
+        await _send(() => _dio.post('/api/admin/users/$userId/unlock'));
+    return AdminUser.fromJson(response.data as Map<String, dynamic>);
+  }
 
 
   // ---------- Ortak ----------
