@@ -3,13 +3,16 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/admin_user.dart';
+import '../../models/auth_user.dart'; // 6b: AppRoles sabitleri
 import '../../providers/auth_provider.dart';
 import '../../services/api_exception.dart';
 import '../../services/api_service.dart';
 import '../../widgets/status_chip.dart';
 
-// Kullanıcı yönetimi (yalnızca Admin): liste + arama.
-// Rol atama ve kilitleme işlemleri 6b'de eklenecek.
+// 6b: Satır menüsündeki işlemler
+enum _UserAction { makeAdmin, makeUser, lock, unlock }
+
+// Kullanıcı yönetimi (yalnızca Admin): liste, arama, rol atama, kilitleme
 class AdminUsersScreen extends StatefulWidget {
   const AdminUsersScreen({super.key});
 
@@ -25,6 +28,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   List<AdminUser> _users = [];
   bool _loading = true;
   String? _error;
+
+  // 6b: İşlemi süren kullanıcıların Id'leri → o satırda menü yerine yükleniyor göstergesi
+  final Set<String> _busyIds = {};
 
   @override
   void initState() {
@@ -76,9 +82,116 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     _loadUsers();
   }
 
+  // ---------- 6b: İşlemler ----------
+
+  // Onay → API çağrısı → satırı güncelle veya hata göster
+  Future<void> _runAction(AdminUser user, _UserAction action) async {
+    final name = user.fullName.isNotEmpty ? user.fullName : user.userName;
+
+    // İşleme göre metinler: (pencere başlığı, soru, onay butonu, başarı mesajı)
+    final (title, question, confirmLabel, successMessage) = switch (action) {
+      _UserAction.makeAdmin => (
+          'Admin yetkisi ver',
+          '$name Admin yapılsın mı? Tüm kullanıcıları, ekipleri ve projeleri yönetebilecek.',
+          'Admin yap',
+          'Rol güncellendi. Değişiklik kullanıcının bir sonraki girişinde geçerli olur.',
+        ),
+      _UserAction.makeUser => (
+          'Admin yetkisini kaldır',
+          '$name normal kullanıcı (User) yapılsın mı?',
+          'User yap',
+          'Rol güncellendi. Değişiklik kullanıcının bir sonraki girişinde geçerli olur.',
+        ),
+      _UserAction.lock => (
+          'Hesabı kilitle',
+          '$name hesabı kilitlensin mi? Kilit açılana kadar giriş yapamayacak.',
+          'Kilitle',
+          'Hesap kilitlendi.',
+        ),
+      _UserAction.unlock => (
+          'Kilidi aç',
+          '$name hesabının kilidi açılsın mı?',
+          'Kilidi aç',
+          'Hesabın kilidi açıldı.',
+        ),
+    };
+
+    final confirmed = await _confirm(title, question, confirmLabel);
+    if (!confirmed || !mounted) return;
+
+    // Satırı meşgul işaretle (çift tıklamayı engeller)
+    setState(() => _busyIds.add(user.id));
+
+    try {
+      // İşleme göre doğru API çağrısı; hepsi kullanıcının güncel halini döner
+      final request = switch (action) {
+        _UserAction.makeAdmin => _api.setUserRole(user.id, AppRoles.admin),
+        _UserAction.makeUser => _api.setUserRole(user.id, AppRoles.user),
+        _UserAction.lock => _api.lockUser(user.id),
+        _UserAction.unlock => _api.unlockUser(user.id),
+      };
+      final updated = await request;
+
+      if (!mounted) return;
+      setState(() {
+        // Sadece değişen satırı yenisiyle değiştir; listeyi yeniden çekmeye gerek yok
+        _users = [
+          for (final u in _users) u.id == updated.id ? updated : u,
+        ];
+      });
+      _showMessage(successMessage);
+    } on ApiException catch (e) {
+      // API'nin Türkçe mesajı, ör. "Kullanıcı zaten bu rolde."
+      if (!mounted) return;
+      _showMessage(e.message, isError: true);
+    } finally {
+      // Başarılı da olsa hatalı da olsa yükleniyor göstergesi kalksın
+      if (mounted) setState(() => _busyIds.remove(user.id));
+    }
+  }
+
+  // Evet/Hayır penceresi; dışına dokunup kapatılırsa "vazgeçti" sayılır
+  Future<bool> _confirm(
+      String title, String question, String confirmLabel) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(question),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  // Alttan kısa mesaj; hata ise kırmızı
+  void _showMessage(String message, {bool isError = false}) {
+    final colors = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar() // önceki mesaj varsa beklemesin
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            message,
+            style: isError ? TextStyle(color: colors.onError) : null,
+          ),
+          backgroundColor: isError ? colors.error : null,
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Giriş yapan Admin'in Id'si: listede "Sen" rozeti için
+    // Giriş yapan Admin'in Id'si: "Sen" rozeti ve kendi satırında menü olmaması için
     final currentUserId = context.watch<AuthProvider>().user?.id;
 
     return Scaffold(
@@ -183,19 +296,32 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           final user = _users[index];
-          return _UserTile(user: user, isMe: user.id == currentUserId);
+          return _UserTile(
+            user: user,
+            isMe: user.id == currentUserId,
+            // 6b: satır meşgul mü + menüden seçilen işlem
+            busy: _busyIds.contains(user.id),
+            onAction: (action) => _runAction(user, action),
+          );
         },
       ),
     );
   }
 }
 
-// Listedeki tek kullanıcı satırı (6b'de sağına işlem menüsü eklenecek)
+// Listedeki tek kullanıcı satırı
 class _UserTile extends StatelessWidget {
   final AdminUser user;
   final bool isMe;
+  final bool busy; // 6b
+  final ValueChanged<_UserAction> onAction; // 6b
 
-  const _UserTile({required this.user, required this.isMe});
+  const _UserTile({
+    required this.user,
+    required this.isMe,
+    required this.busy,
+    required this.onAction,
+  });
 
   // Kilit metni: Admin kilidi 100 yıllık (süresiz),
   // 5 hatalı deneme kilidi birkaç dakikalık → bitiş saati gösterilir
@@ -205,6 +331,61 @@ class _UserTile extends StatelessWidget {
       return 'Kilitli';
     }
     return 'Kilitli (bitiş: ${DateFormat('dd.MM HH:mm').format(end)})';
+  }
+
+  // 6b: Sağdaki alan → kendi satırı: boş, işlem sürüyor: gösterge, değilse: menü
+  Widget? _buildTrailing() {
+    if (isMe) return null;
+
+    if (busy) {
+      return const SizedBox(
+        width: 24,
+        height: 24,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    }
+
+    // Menüde kullanıcının şu anki durumuna göre doğru seçenekler çıkar
+    return PopupMenuButton<_UserAction>(
+      tooltip: 'İşlemler',
+      onSelected: onAction,
+      itemBuilder: (context) => [
+        user.isAdmin
+            ? const PopupMenuItem(
+                value: _UserAction.makeUser,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.person_outline),
+                  title: Text('User yap'),
+                ),
+              )
+            : const PopupMenuItem(
+                value: _UserAction.makeAdmin,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.admin_panel_settings_outlined),
+                  title: Text('Admin yap'),
+                ),
+              ),
+        user.isLocked
+            ? const PopupMenuItem(
+                value: _UserAction.unlock,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.lock_open),
+                  title: Text('Kilidi aç'),
+                ),
+              )
+            : const PopupMenuItem(
+                value: _UserAction.lock,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.lock_outline),
+                  title: Text('Kilitle'),
+                ),
+              ),
+      ],
+    );
   }
 
   @override
@@ -221,6 +402,7 @@ class _UserTile extends StatelessWidget {
       child: ListTile(
         leading: CircleAvatar(child: Text(initial)),
         title: Text(displayName),
+        trailing: _buildTrailing(), // 6b
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
