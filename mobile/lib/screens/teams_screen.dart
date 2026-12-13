@@ -7,6 +7,7 @@ import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../widgets/create_team_dialog.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/state_views.dart';
 import '../widgets/status_chip.dart';
 
 import 'package:go_router/go_router.dart';
@@ -131,34 +132,38 @@ class _TeamsScreenState extends State<TeamsScreen> {
 
   Widget _buildBody(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
 
     // 1) Yükleniyor
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const LoadingView(message: 'Ekipler yükleniyor...');
     }
 
     // 2) Hata (ve gösterilecek liste yok)
     if (_errorMessage != null && _teams.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ErrorBanner(message: _errorMessage!),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: _loadTeams,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Tekrar dene'),
-            ),
-          ],
-        ),
-      );
+      return ErrorView(message: _errorMessage!, onRetry: _loadTeams);
     }
 
     final isAdmin = context.watch<AuthProvider>().user?.isAdmin ?? false;
 
+    // Yenilemede hata olursa eski liste kalır, üstte uyarı çıkar
+    final list = _buildList(context, isAdmin, colors);
+    if (_errorMessage == null) return list;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: ErrorBanner(
+            message: _errorMessage!,
+            onRetry: () => _loadTeams(showSpinner: false),
+          ),
+        ),
+        Expanded(child: list),
+      ],
+    );
+  }
+
+  Widget _buildList(BuildContext context, bool isAdmin, ColorScheme colors) {
     // Aşağı çekince yenile (boş durumda da çalışsın diye her zaman ListView)
     return RefreshIndicator(
       onRefresh: () => _loadTeams(showSpinner: false),
@@ -166,22 +171,15 @@ class _TeamsScreenState extends State<TeamsScreen> {
           // 3) Boş
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(32),
-              children: [
-                const SizedBox(height: 48),
-                Icon(Icons.groups_outlined, size: 64, color: colors.outline),
-                const SizedBox(height: 16),
-                Text(
-                  'Henüz bir ekibin yok',
-                  textAlign: TextAlign.center,
-                  style: textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '"Yeni Ekip" ile bir ekip kurabilir ya da bir ekip liderinin seni eklemesini bekleyebilirsin.',
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium
-                      ?.copyWith(color: colors.onSurfaceVariant),
+              padding: const EdgeInsets.all(16),
+              children: const [
+                EmptyView(
+                  icon: Icons.groups_outlined,
+                  iconSize: 64,
+                  title: 'Henüz bir ekibin yok',
+                  message:
+                      '"Yeni Ekip" ile bir ekip kurabilir ya da bir ekip liderinin seni eklemesini bekleyebilirsin.',
+                  padding: EdgeInsets.fromLTRB(16, 64, 16, 32),
                 ),
               ],
             )

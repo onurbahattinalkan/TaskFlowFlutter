@@ -6,7 +6,11 @@ import '../config/app_theme.dart';
 class ErrorBanner extends StatelessWidget {
   final String message;
 
-  const ErrorBanner({super.key, required this.message});
+  // Verilirse sağda "Tekrar dene" butonu çıkar
+  // (ör. liste yenilenirken hata olduysa, eski liste dururken)
+  final VoidCallback? onRetry;
+
+  const ErrorBanner({super.key, required this.message, this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +34,15 @@ class ErrorBanner extends StatelessWidget {
               style: TextStyle(color: colors.onErrorContainer),
             ),
           ),
+          if (onRetry != null)
+            TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(
+                foregroundColor: colors.onErrorContainer,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: const Text('Tekrar dene'),
+            ),
         ],
       ),
     );

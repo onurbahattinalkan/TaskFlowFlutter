@@ -19,6 +19,7 @@ class KanbanColumn extends StatelessWidget {
     this.showHeader = true,
     this.enableDrag = false,
     this.onTaskTap,
+    this.emptyText,
   });
 
   // Bu sütunun temsil ettiği durum
@@ -44,6 +45,10 @@ class KanbanColumn extends StatelessWidget {
 
   // Sürükle-bırak sadece sütunlar yan yana görünürken açık
   final bool enableDrag;
+
+  // Sütun boşken gösterilecek metin; null ise varsayılan metin
+  // (ör. filtre açıkken "Filtreye uyan görev yok")
+  final String? emptyText;
 
   @override
   Widget build(BuildContext context) {
@@ -171,9 +176,10 @@ class KanbanColumn extends StatelessWidget {
           Icon(status.icon, size: 40, color: colors.outline),
           const SizedBox(height: 8),
           Text(
-            enableDrag
-                ? 'Görev yok\nKartı buraya sürükleyebilirsin'
-                : 'Bu sütunda görev yok',
+            emptyText ??
+                (enableDrag
+                    ? 'Görev yok\nKartı buraya sürükleyebilirsin'
+                    : 'Bu sütunda görev yok'),
             textAlign: TextAlign.center,
             style: TextStyle(color: colors.onSurfaceVariant),
           ),

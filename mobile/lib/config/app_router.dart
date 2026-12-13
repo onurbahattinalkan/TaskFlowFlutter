@@ -131,7 +131,11 @@ GoRouter createRouter(AuthProvider auth) {
             builder: (context, state) {
               // Sayı değilse 0 → API "Proje bulunamadı." döner, ekran gösterir
               final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
-              return ProjectDetailScreen(projectId: id);
+              return ProjectDetailScreen(
+                projectId: id,
+                // "Bana atananlar" filtresi için (Onur, 7. hafta)
+                currentUserId: auth.user?.id ?? '',
+              );
             },
 
             // Görev formu adresleri projenin altında (Zeynep, 5. hafta)

@@ -6,7 +6,7 @@ import '../providers/auth_provider.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../widgets/add_member_dialog.dart';
-import '../widgets/error_banner.dart';
+import '../widgets/state_views.dart';
 import '../widgets/status_chip.dart';
 
 // Ekip Detayı: ekip bilgileri, üyeler, üye ekleme, liderlik devri
@@ -157,24 +157,13 @@ class _TeamDetailScreenState extends State<TeamDetailScreen> {
     final team = _team;
 
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const LoadingView(message: 'Ekip yükleniyor...');
     }
 
     if (team == null) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ErrorBanner(message: _errorMessage ?? 'Ekip yüklenemedi.'),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: _loadTeam,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Tekrar dene'),
-            ),
-          ],
-        ),
+      return ErrorView(
+        message: _errorMessage ?? 'Ekip yüklenemedi.',
+        onRetry: _loadTeam,
       );
     }
 

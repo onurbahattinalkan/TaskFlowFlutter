@@ -7,6 +7,7 @@ import '../models/project.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/state_views.dart';
 
 // Kart menüsündeki seçenekler
 enum _ProjectAction { edit, delete }
@@ -167,31 +168,12 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
 
   Widget _buildBody() {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const LoadingView(message: 'Projeler yükleniyor...');
     }
 
     // İlk yüklemede hata: liste yerine hata + tekrar dene
     if (_errorMessage != null && _projects.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ErrorBanner(message: _errorMessage!),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _retry,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Tekrar dene'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+      return ErrorView(message: _errorMessage!, onRetry: _retry);
     }
 
     // Tablette liste ortada, en fazla 600 piksel
@@ -209,7 +191,10 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
             children: [
               // Yenilemede hata olduysa eski liste kalır, üstte uyarı çıkar
               if (_errorMessage != null) ...[
-                ErrorBanner(message: _errorMessage!),
+                ErrorBanner(
+                  message: _errorMessage!,
+                  onRetry: () => _loadProjects(),
+                ),
                 const SizedBox(height: 12),
               ],
               if (_projects.isEmpty)
@@ -224,26 +209,12 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
   }
 
   Widget _buildEmpty() {
-    final colors = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 80),
-      child: Column(
-        children: [
-          Icon(Icons.folder_off_outlined,
-              size: 64, color: colors.onSurfaceVariant),
-          const SizedBox(height: 16),
-          Text('Henüz proje yok', style: textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Text(
-            'Sağ alttaki "Yeni Proje" butonuyla ilk projeni ekleyebilirsin.',
-            textAlign: TextAlign.center,
-            style: textTheme.bodyMedium
-                ?.copyWith(color: colors.onSurfaceVariant),
-          ),
-        ],
-      ),
+    return const EmptyView(
+      icon: Icons.folder_off_outlined,
+      iconSize: 64,
+      title: 'Henüz proje yok',
+      message: 'Sağ alttaki "Yeni Proje" butonuyla ilk projeni ekleyebilirsin.',
+      padding: EdgeInsets.only(top: 80),
     );
   }
 
