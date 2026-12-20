@@ -1,6 +1,50 @@
-@TaskFlowApi_HostAddress = http://localhost:5216
+# Visual Studio / VS Code (REST Client) ile API'yi hızlıca denemek için örnek istekler.
+# Hepsi standart hata biçimini (status, title, message, errors) gösterir.
+# Token almak için önce "Başarılı giriş" isteğini çalıştırıp dönen token'ı @token'a yapıştırın.
 
-GET {{TaskFlowApi_HostAddress}}/weatherforecast/
-Accept: application/json
+@host = http://localhost:5216
+@token = BURAYA_TOKEN
 
-###
+### Başarılı giriş (örnek veri hesabı; şifre = SeedData:DemoPassword)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "elif.yilmaz@example.com",
+  "password": "SIFRE"
+}
+
+### Hatalı giriş → 401, message: "E-posta veya şifre hatalı."
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "yok@example.com",
+  "password": "yanlis1"
+}
+
+### Token olmadan istek → 401
+GET {{host}}/api/projects
+
+### Doğrulama hatası → 400, errors alanı dolu (boş ad + hatalı tarih biçimi)
+POST {{host}}/api/projects
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "",
+  "teamId": 1,
+  "startDate": "31-12-2026"
+}
+
+### Olmayan proje → 404, message: "Proje bulunamadı."
+GET {{host}}/api/projects/999999
+Authorization: Bearer {{token}}
+
+### Admin olmayan kullanıcı → 403
+GET {{host}}/api/admin/users
+Authorization: Bearer {{token}}
+
+### Olmayan adres → 404
+GET {{host}}/api/olmayan-adres
+Authorization: Bearer {{token}}
