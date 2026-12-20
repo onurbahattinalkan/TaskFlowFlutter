@@ -8,6 +8,7 @@ import '../config/app_config.dart';
 import '../config/app_router.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_client.dart';
+import '../services/api_exception.dart';
 import '../widgets/status_chip.dart';
 
 // API bağlantı testinin olası durumları
@@ -71,26 +72,18 @@ class _HomeScreenState extends State<HomeScreen> {
             'HTTP ${response.statusCode}, "$userName" olarak doğrulandı • $time';
       });
     } on DioException catch (e) {
+      // Hata metni diğer ekranlarla aynı yerden gelsin (Zeynep, 8. hafta):
+      // önceden burada ayrı bir çeviri vardı, artık ApiException kullanılıyor
+      final error = ApiException.fromDio(e);
       if (!mounted) return;
       setState(() {
         _status = ConnectionStatus.failure;
-        _detail = _errorMessage(e);
+        // Sunucuya ulaşıldıysa durum kodu da görünsün (ör. "HTTP 401 • Oturumunuz...")
+        _detail = error.statusCode == null
+            ? error.message
+            : 'HTTP ${error.statusCode} • ${error.message}';
       });
     }
-  }
-
-  // Dio hata türünü kullanıcının anlayacağı bir mesaja çevirir
-  String _errorMessage(DioException e) {
-    return switch (e.type) {
-      DioExceptionType.connectionTimeout ||
-      DioExceptionType.receiveTimeout =>
-        'Zaman aşımı: API çalışıyor mu?',
-      DioExceptionType.connectionError =>
-        'Bağlanılamadı: adres veya port yanlış olabilir',
-      DioExceptionType.badResponse =>
-        'Sunucu hatası: HTTP ${e.response?.statusCode}',
-      _ => 'Hata: ${e.message ?? e.type.name}',
-    };
   }
 
   // Duruma göre rozetin metni ve renkleri
