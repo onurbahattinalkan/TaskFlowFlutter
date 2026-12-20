@@ -8,9 +8,14 @@ String initialsOf(String fullName) {
       .where((part) => part.isNotEmpty)
       .toList();
   if (parts.isEmpty) return '?';
-  if (parts.length == 1) return parts.first[0].toUpperCase();
-  return (parts.first[0] + parts.last[0]).toUpperCase();
+  if (parts.length == 1) return _upperTr(parts.first[0]);
+  return _upperTr(parts.first[0]) + _upperTr(parts.last[0]);
 }
+
+// Hata düzeltmesi (8. hafta): Dart'ın toUpperCase'i Türkçeyi bilmez,
+// "i" harfini "I" yapar ("irem" → "I"). Türkçede "i" → "İ" olmalı.
+// ("ı" → "I" dönüşümü toUpperCase ile zaten doğru)
+String _upperTr(String letter) => letter == 'i' ? 'İ' : letter.toUpperCase();
 
 // Baş harfli yuvarlak avatar (yorumlarda ve profilde).
 // Kendi yorumlarımız farklı renkte görünsün diye highlight seçeneği var.

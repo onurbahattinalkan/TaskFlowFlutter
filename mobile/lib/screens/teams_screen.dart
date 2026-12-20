@@ -1,29 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../config/app_router.dart';
 import '../models/team.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../widgets/create_team_dialog.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/state_views.dart';
 import '../widgets/status_chip.dart';
-
-import 'package:go_router/go_router.dart';
-
-import '../config/app_router.dart';
+import '../widgets/user_avatar.dart';
 
 // "Ekiplerim" ekranı: kullanıcının ekipleri (Admin için tüm ekipler)
 class TeamsScreen extends StatefulWidget {
-  const TeamsScreen({super.key});
+  const TeamsScreen({super.key, this.api});
+
+  // Testte sahte servis verilebilsin diye dışarıdan alınabilir (8. hafta)
+  final ApiService? api;
 
   @override
   State<TeamsScreen> createState() => _TeamsScreenState();
 }
 
 class _TeamsScreenState extends State<TeamsScreen> {
-  final _api = ApiService();
+  late final ApiService _api;
 
   // Ekranın durumu: yükleniyor / hata / liste
   List<Team> _teams = [];
@@ -33,6 +36,7 @@ class _TeamsScreenState extends State<TeamsScreen> {
   @override
   void initState() {
     super.initState();
+    _api = widget.api ?? ApiService();
     _loadTeams();
   }
 
@@ -118,13 +122,10 @@ class _TeamsScreenState extends State<TeamsScreen> {
         label: const Text('Yeni Ekip'),
       ),
       body: SafeArea(
-        // Tablette içerik ortada, en fazla 600 piksel genişlikte
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: _buildBody(context),
-          ),
+        // Telefonda tek sütun; tablette ekip kartları ızgarada (8. hafta)
+        child: ResponsiveCenter(
+          maxWidth: 1200,
+          child: _buildBody(context),
         ),
       ),
     );
@@ -183,42 +184,47 @@ class _TeamsScreenState extends State<TeamsScreen> {
                 ),
               ],
             )
-          // 4) Liste
-          : ListView.separated(
+          // 4) Liste: telefonda alt alta, tablette 2–3 sütun
+          : ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               // Altta boşluk: son kart FAB'ın altında kalmasın
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-              itemCount: _teams.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final team = _teams[index];
-                final description = team.description;
-
-                return Card(
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      child: Text(team.name.isNotEmpty
-                          ? team.name[0].toUpperCase()
-                          : '?'),
-                    ),
-                    title: Text(team.name),
-                    subtitle: Text(
-                      description == null || description.isEmpty
-                          ? '${team.memberCount} üye'
-                          : '${team.memberCount} üye • $description',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: _roleChip(team, isAdmin, colors),
-                                        // Detaya git; dönünce üye sayısı/rol değişmiş olabilir, listeyi yenile
-                    onTap: () async {
-                      await context.push(AppRoutes.teamDetail(team.id));
-                      if (mounted) _loadTeams(showSpinner: false);
-                    },
-                  ),
-                );
-              },
+              children: [
+                ResponsiveGrid(
+                  minItemWidth: 340,
+                  runSpacing: 4,
+                  children: [
+                    for (final team in _teams)
+                      _buildTeamCard(team, isAdmin, colors),
+                  ],
+                ),
+              ],
             ),
+    );
+  }
+
+  Widget _buildTeamCard(Team team, bool isAdmin, ColorScheme colors) {
+    final description = team.description;
+
+    return Card(
+      child: ListTile(
+        // Baş harfler: ekip ve kişi avatarları aynı yardımcıyı kullanır
+        leading: CircleAvatar(child: Text(initialsOf(team.name))),
+        title: Text(team.name),
+        subtitle: Text(
+          description == null || description.isEmpty
+              ? '${team.memberCount} üye'
+              : '${team.memberCount} üye • $description',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: _roleChip(team, isAdmin, colors),
+        // Detaya git; dönünce üye sayısı/rol değişmiş olabilir, listeyi yenile
+        onTap: () async {
+          await context.push(AppRoutes.teamDetail(team.id));
+          if (mounted) _loadTeams(showSpinner: false);
+        },
+      ),
     );
   }
 }

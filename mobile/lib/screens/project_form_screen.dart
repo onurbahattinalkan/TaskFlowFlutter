@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../config/breakpoints.dart';
 import '../models/project.dart';
 import '../models/team.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../utils/project_validators.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/state_views.dart';
 
 // Proje ekleme ve düzenleme formu: tek ekran, iki mod.
 // projectId null → yeni proje, dolu → düzenleme.
@@ -98,7 +100,8 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
         final project = await _api.getProject(widget.projectId!);
         _fillForm(project);
       } else {
-        final teams = await _loadTeams();
+        // Kullanıcının ekipleri (GET /api/teams); Admin için tüm ekipler
+        final teams = await _api.getTeams();
         _teams = teams;
         // Tek ekip varsa seçili gelsin
         if (teams.length == 1) _selectedTeamId = teams.first.id;
@@ -118,11 +121,6 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
       _loadError = null;
     });
     _loadData();
-  }
-
-  // Kullanıcının ekipleri (GET /api/teams); Admin için tüm ekipler
-  Future<List<Team>> _loadTeams() {
-    return _api.getTeams();
   }
 
   // Düzenlemede mevcut değerleri forma yazar
@@ -240,107 +238,108 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
   }
 
   Widget _buildBody() {
+    // 8. hafta: diğer ekranlarla aynı yükleniyor / hata görünümleri
     if (_isLoadingData) {
-      return const Center(child: CircularProgressIndicator());
+      return const LoadingView();
     }
 
     if (_loadError != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ErrorBanner(message: _loadError!),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _retryLoad,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Tekrar dene'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+      return ErrorView(message: _loadError!, onRetry: _retryLoad);
     }
 
     // Kullanıcının hiç ekibi yoksa proje eklenemez
     final noTeams = !_isEdit && _teams.isEmpty;
 
-    return Center(
-      // Klavye açılınca taşmasın diye kaydırılabilir
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          // Tablette form ortada, en fazla 480 piksel
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Form(
-            key: _formKey,
-            autovalidateMode: _autovalidateMode,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Sunucu hatası varsa formun üstünde
-                if (_errorMessage != null) ...[
-                  ErrorBanner(message: _errorMessage!),
-                  const SizedBox(height: 16),
-                ],
+    // Tablette ve yatay telefonda form biraz daha geniş,
+    // başlangıç ve bitiş tarihleri yan yana (Onur, 8. hafta)
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= Breakpoints.medium;
 
-                _buildTeamField(noTeams),
-                const SizedBox(height: 16),
+        return Center(
+          // Klavye açılınca taşmasın diye kaydırılabilir
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: isWide ? 640 : 480),
+              child: Form(
+                key: _formKey,
+                autovalidateMode: _autovalidateMode,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Sunucu hatası varsa formun üstünde
+                    if (_errorMessage != null) ...[
+                      ErrorBanner(message: _errorMessage!),
+                      const SizedBox(height: 16),
+                    ],
 
-                TextFormField(
-                  controller: _nameController,
-                  enabled: !_isSaving,
-                  textInputAction: TextInputAction.next,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Proje adı',
-                    prefixIcon: Icon(Icons.folder_outlined),
-                  ),
-                  validator: ProjectValidators.name,
+                    _buildTeamField(noTeams),
+                    const SizedBox(height: 16),
+
+                    TextFormField(
+                      controller: _nameController,
+                      enabled: !_isSaving,
+                      textInputAction: TextInputAction.next,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        labelText: 'Proje adı',
+                        prefixIcon: Icon(Icons.folder_outlined),
+                      ),
+                      validator: ProjectValidators.name,
+                    ),
+                    const SizedBox(height: 16),
+
+                    TextFormField(
+                      controller: _descriptionController,
+                      enabled: !_isSaving,
+                      minLines: 3,
+                      maxLines: 6,
+                      keyboardType: TextInputType.multiline,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        labelText: 'Açıklama (isteğe bağlı)',
+                        alignLabelWithHint: true,
+                      ),
+                      validator: ProjectValidators.description,
+                    ),
+                    const SizedBox(height: 16),
+
+                    if (isWide)
+                      Row(
+                        // Bitiş alanında hata çıkınca alanlar üstten hizalı kalsın
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: _buildDateField(isStart: true)),
+                          const SizedBox(width: 16),
+                          Expanded(child: _buildDateField(isStart: false)),
+                        ],
+                      )
+                    else ...[
+                      _buildDateField(isStart: true),
+                      const SizedBox(height: 16),
+                      _buildDateField(isStart: false),
+                    ],
+                    const SizedBox(height: 24),
+
+                    // İstek sürerken veya ekip yokken pasif
+                    FilledButton(
+                      onPressed: _isSaving || noTeams ? null : _submit,
+                      child: _isSaving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Kaydet'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-
-                TextFormField(
-                  controller: _descriptionController,
-                  enabled: !_isSaving,
-                  minLines: 3,
-                  maxLines: 6,
-                  keyboardType: TextInputType.multiline,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Açıklama (isteğe bağlı)',
-                    alignLabelWithHint: true,
-                  ),
-                  validator: ProjectValidators.description,
-                ),
-                const SizedBox(height: 16),
-
-                _buildDateField(isStart: true),
-                const SizedBox(height: 16),
-                _buildDateField(isStart: false),
-                const SizedBox(height: 24),
-
-                // İstek sürerken veya ekip yokken pasif
-                FilledButton(
-                  onPressed: _isSaving || noTeams ? null : _submit,
-                  child: _isSaving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Kaydet'),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -365,6 +364,9 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
 
     return DropdownButtonFormField<int>(
       initialValue: _selectedTeamId,
+      // Hata düzeltmesi (8. hafta): uzun ekip adı küçük telefonda taşıyordu
+      // (sarı-siyah şerit). isExpanded + ellipsis ile alana sığdırılır.
+      isExpanded: true,
       decoration: const InputDecoration(
         labelText: 'Ekip',
         prefixIcon: Icon(Icons.groups_outlined),
@@ -372,7 +374,7 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
       items: _teams
           .map((team) => DropdownMenuItem(
                 value: team.id,
-                child: Text(team.name),
+                child: Text(team.name, overflow: TextOverflow.ellipsis),
               ))
           .toList(),
       onChanged: _isSaving

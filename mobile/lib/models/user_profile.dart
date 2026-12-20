@@ -1,3 +1,4 @@
+import 'auth_user.dart'; // AppRoles sabitleri
 import 'json_dates.dart';
 import 'task_item.dart';
 
@@ -26,7 +27,8 @@ class UserProfile {
     this.assignedTasks = const [],
   });
 
-  bool get isAdmin => roles.contains('Admin');
+  // Rol adı API ile aynı sabitten (elle 'Admin' yazılmaz)
+  bool get isAdmin => roles.contains(AppRoles.admin);
 
   // Verilen durumdaki görev sayısı (filtre çiplerinde gösterilir)
   int countOf(TaskStatus status) =>

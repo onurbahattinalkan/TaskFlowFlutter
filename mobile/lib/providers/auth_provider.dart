@@ -34,7 +34,7 @@ class AuthProvider extends ChangeNotifier {
 
   // Uygulama açılırken bir kez çağrılır: kayıtlı oturumu geri yükler
   Future<void> init() async {
-  String? token;
+    String? token;
     try {
       token = await _storage.readToken();
     } catch (_) {
@@ -105,4 +105,4 @@ class AuthProvider extends ChangeNotifier {
       return false;
     }
   }
-}
+}

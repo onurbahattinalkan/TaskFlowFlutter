@@ -7,6 +7,7 @@ import '../models/project.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/state_views.dart';
 
 // Kart menüsündeki seçenekler
@@ -83,7 +84,7 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
     _loadProjects();
   }
 
-    // Proje Detayı (Kanban) ekranını açar.
+  // Proje Detayı (Kanban) ekranını açar.
   // Geri dönünce liste yenilenir: görev sayısı değişmiş olabilir.
   Future<void> _openDetail(Project project) async {
     await context.push(AppRoutes.projectDetail(project.id));
@@ -176,33 +177,34 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
       return ErrorView(message: _errorMessage!, onRetry: _retry);
     }
 
-    // Tablette liste ortada, en fazla 600 piksel
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 600),
-        child: RefreshIndicator(
-          onRefresh: _loadProjects,
-          child: ListView(
-            // Liste kısa olsa da aşağı çekip yenilenebilsin
-            physics: const AlwaysScrollableScrollPhysics(),
-            // Alttaki boşluk: son kart "Yeni Proje" butonunun altında kalmasın
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-            children: [
-              // Yenilemede hata olduysa eski liste kalır, üstte uyarı çıkar
-              if (_errorMessage != null) ...[
-                ErrorBanner(
-                  message: _errorMessage!,
-                  onRetry: () => _loadProjects(),
-                ),
-                const SizedBox(height: 12),
-              ],
-              if (_projects.isEmpty)
-                _buildEmpty()
-              else
-                ..._projects.map(_buildProjectCard),
+    // Telefonda tek sütun; tablette kartlar 2–3 sütunlu ızgarada (Onur, 8. hafta).
+    // Çok geniş ekranda kartlar aşırı uzamasın diye en fazla 1200 piksel
+    return ResponsiveCenter(
+      maxWidth: 1200,
+      child: RefreshIndicator(
+        onRefresh: _loadProjects,
+        child: ListView(
+          // Liste kısa olsa da aşağı çekip yenilenebilsin
+          physics: const AlwaysScrollableScrollPhysics(),
+          // Alttaki boşluk: son kart "Yeni Proje" butonunun altında kalmasın
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+          children: [
+            // Yenilemede hata olduysa eski liste kalır, üstte uyarı çıkar
+            if (_errorMessage != null) ...[
+              ErrorBanner(
+                message: _errorMessage!,
+                onRetry: () => _loadProjects(),
+              ),
+              const SizedBox(height: 12),
             ],
-          ),
+            if (_projects.isEmpty)
+              _buildEmpty()
+            else
+              ResponsiveGrid(
+                minItemWidth: 340,
+                children: _projects.map(_buildProjectCard).toList(),
+              ),
+          ],
         ),
       ),
     );
@@ -239,7 +241,7 @@ class _ProjectListScreenState extends State<ProjectListScreen> {
         subtitle: Text([
           project.teamName,
           '${project.taskCount} görev',
-                    ?dates,
+          ?dates,
         ].join(' • ')),
         // Dokununca Proje Detayı (Kanban) açılır; düzenleme menüden
         onTap: () => _openDetail(project),

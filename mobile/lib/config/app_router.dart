@@ -1,14 +1,13 @@
-import '../screens/admin/admin_panel_screen.dart';
-
 import 'package:go_router/go_router.dart';
-import '../screens/teams_screen.dart';
-import '../screens/admin/admin_users_screen.dart';
 
 import '../models/project.dart';
 import '../models/task_item.dart';
 import '../providers/auth_provider.dart';
+import '../screens/admin/admin_panel_screen.dart';
+import '../screens/admin/admin_users_screen.dart';
 import '../screens/home_screen.dart';
 import '../screens/login_screen.dart';
+import '../screens/profile_screen.dart';
 import '../screens/project_detail_screen.dart';
 import '../screens/project_form_screen.dart';
 import '../screens/project_list_screen.dart';
@@ -16,8 +15,8 @@ import '../screens/register_screen.dart';
 import '../screens/splash_screen.dart';
 import '../screens/task_detail_screen.dart';
 import '../screens/task_form_screen.dart';
-import '../screens/profile_screen.dart';
 import '../screens/team_detail_screen.dart';
+import '../screens/teams_screen.dart';
 
 // Ekran adresleri; yazım hatası olmasın diye sabit
 class AppRoutes {
@@ -51,10 +50,22 @@ class AppRoutes {
   // Ekip Detayı adresi: /teams/3
   static String teamDetail(int id) => '$teams/$id';
 
-  
   // ---------- Yönetim Paneli (Zeynep, 7. hafta) – yalnızca Admin ----------
   static const admin = '/admin';
   static const adminUsers = '/admin/users';
+}
+
+// Adresteki sayı parametresini okur (ör. /projects/5 → 5).
+// Sayı değilse (ör. /projects/abc/edit) uygulama çökmesin diye 0 döner;
+// ekran 0 ile API'ye gider ve "bulunamadı" mesajını gösterir.
+int _intParam(GoRouterState state, String name) =>
+    int.tryParse(state.pathParameters[name] ?? '') ?? 0;
+
+// Listeden/panodan taşınan nesne (extra). Beklenen türde değilse null:
+// ekran veriyi API'den çeker (ör. uygulama yeniden başlatılınca extra kaybolur)
+T? _extraAs<T>(GoRouterState state) {
+  final extra = state.extra;
+  return extra is T ? extra : null;
 }
 
 // Oturum durumuna göre yönlendiren router.
@@ -67,7 +78,7 @@ GoRouter createRouter(AuthProvider auth) {
       final location = state.matchedLocation;
       final onAuthPage =
           location == AppRoutes.login || location == AppRoutes.register;
-            // /admin veya /admin/... adresleri (ileride eklenecek alt sayfalar dahil).
+      // /admin veya /admin/... adresleri (ileride eklenecek alt sayfalar dahil).
       // '/admin/' ile kontrol: '/administrator' gibi bir adres yanlışlıkla eşleşmesin
       final onAdminPage = location == AppRoutes.admin ||
           location.startsWith('${AppRoutes.admin}/');
@@ -106,7 +117,7 @@ GoRouter createRouter(AuthProvider auth) {
         path: AppRoutes.register,
         builder: (context, state) => const RegisterScreen(),
       ),
-            // ---------- Projeler (Onur, 4. hafta) ----------
+      // ---------- Projeler (Onur, 4. hafta) ----------
       GoRoute(
         path: AppRoutes.projects,
         builder: (context, state) => const ProjectListScreen(),
@@ -117,26 +128,24 @@ GoRouter createRouter(AuthProvider auth) {
             builder: (context, state) => const ProjectFormScreen(),
           ),
           // /projects/5/edit (proje listeden extra ile gelir)
+          // Hata düzeltmesi (8. hafta): int.parse sayı olmayan adreste
+          // uygulamayı çökertiyordu; diğer rotalar gibi tryParse kullanılıyor
           GoRoute(
             path: ':id/edit',
             builder: (context, state) => ProjectFormScreen(
-              projectId: int.parse(state.pathParameters['id']!),
-              initialProject: state.extra as Project?,
+              projectId: _intParam(state, 'id'),
+              initialProject: _extraAs<Project>(state),
             ),
           ),
           // /projects/5 → Proje Detayı + Kanban (Onur, 5. hafta)
           // 'new' yukarıda tanımlı olduğu için /projects/new buraya düşmez
           GoRoute(
             path: ':id',
-            builder: (context, state) {
-              // Sayı değilse 0 → API "Proje bulunamadı." döner, ekran gösterir
-              final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
-              return ProjectDetailScreen(
-                projectId: id,
-                // "Bana atananlar" filtresi için (Onur, 7. hafta)
-                currentUserId: auth.user?.id ?? '',
-              );
-            },
+            builder: (context, state) => ProjectDetailScreen(
+              projectId: _intParam(state, 'id'),
+              // "Bana atananlar" filtresi için (Onur, 7. hafta)
+              currentUserId: auth.user?.id ?? '',
+            ),
 
             // Görev formu adresleri projenin altında (Zeynep, 5. hafta)
             routes: [
@@ -144,8 +153,7 @@ GoRouter createRouter(AuthProvider auth) {
               GoRoute(
                 path: 'tasks/new',
                 builder: (context, state) => TaskFormScreen(
-                  projectId:
-                      int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+                  projectId: _intParam(state, 'id'),
                 ),
               ),
               // /projects/5/tasks/7/edit → düzenleme
@@ -153,11 +161,9 @@ GoRouter createRouter(AuthProvider auth) {
               GoRoute(
                 path: 'tasks/:taskId/edit',
                 builder: (context, state) => TaskFormScreen(
-                  projectId:
-                      int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
-                  taskId:
-                      int.tryParse(state.pathParameters['taskId'] ?? '') ?? 0,
-                  initialTask: state.extra as TaskItem?,
+                  projectId: _intParam(state, 'id'),
+                  taskId: _intParam(state, 'taskId'),
+                  initialTask: _extraAs<TaskItem>(state),
                   isAdmin: auth.isAdmin,
                 ),
               ),
@@ -167,17 +173,14 @@ GoRouter createRouter(AuthProvider auth) {
               GoRoute(
                 path: 'tasks/:taskId',
                 builder: (context, state) => TaskDetailScreen(
-                  projectId:
-                      int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
-                  taskId:
-                      int.tryParse(state.pathParameters['taskId'] ?? '') ?? 0,
-                  initialTask: state.extra as TaskItem?,
+                  projectId: _intParam(state, 'id'),
+                  taskId: _intParam(state, 'taskId'),
+                  initialTask: _extraAs<TaskItem>(state),
                   currentUserId: auth.user?.id ?? '',
-                  isAdmin: auth.user?.isAdmin ?? false,
+                  isAdmin: auth.isAdmin,
                 ),
               ),
-            ]
-
+            ],
           ),
         ],
       ),
@@ -190,22 +193,20 @@ GoRouter createRouter(AuthProvider auth) {
         path: AppRoutes.profile,
         builder: (context, state) => const ProfileScreen(),
       ),
-            GoRoute(
+      GoRoute(
         path: AppRoutes.teams,
         builder: (context, state) => const TeamsScreen(),
         routes: [
-        // Alt adres: /teams/3 → Ekip Detayı (geri tuşu listeye döner)
-        GoRoute(
-          path: ':id',
-          builder: (context, state) {
-            // Sayı değilse 0 → API "Ekip bulunamadı." döner, ekran gösterir
-            final id = int.tryParse(state.pathParameters['id'] ?? '') ?? 0;
-            return TeamDetailScreen(teamId: id);
-          },
-        ),
+          // Alt adres: /teams/3 → Ekip Detayı (geri tuşu listeye döner).
+          // Sayı değilse 0 → API "Ekip bulunamadı." döner, ekran gösterir
+          GoRoute(
+            path: ':id',
+            builder: (context, state) =>
+                TeamDetailScreen(teamId: _intParam(state, 'id')),
+          ),
         ],
       ),
-            // ---------- Yönetim Paneli (Zeynep, 7. hafta) ----------
+      // ---------- Yönetim Paneli (Zeynep, 7. hafta) ----------
       // Koruma yukarıdaki redirect'te; Admin değilse buraya hiç gelinmez
       GoRoute(
         path: AppRoutes.admin,

@@ -1,6 +1,7 @@
 # Visual Studio / VS Code (REST Client) ile API'yi hızlıca denemek için örnek istekler.
 # Hepsi standart hata biçimini (status, title, message, errors) gösterir.
 # Token almak için önce "Başarılı giriş" isteğini çalıştırıp dönen token'ı @token'a yapıştırın.
+# (Asıl test arayüzü Swagger: http://localhost:5216/swagger)
 
 @host = http://localhost:5216
 @token = BURAYA_TOKEN
@@ -13,6 +14,11 @@ Content-Type: application/json
   "email": "elif.yilmaz@example.com",
   "password": "SIFRE"
 }
+
+### Giriş yapan kullanıcı (token doğru mu?)
+GET {{host}}/api/auth/me
+Accept: application/json
+Authorization: Bearer {{token}}
 
 ### Hatalı giriş → 401, message: "E-posta veya şifre hatalı."
 POST {{host}}/api/auth/login

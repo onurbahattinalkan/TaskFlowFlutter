@@ -9,6 +9,7 @@ import '../config/app_router.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_client.dart';
 import '../services/api_exception.dart';
+import '../widgets/responsive_layout.dart';
 import '../widgets/status_chip.dart';
 
 // API bağlantı testinin olası durumları
@@ -118,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final textTheme = Theme.of(context).textTheme;
     final isTesting = _status == ConnectionStatus.testing;
 
-    /// Giriş yapan kullanıcı ve rolü; oturum değişirse ekran yeniden çizilir
+    // Giriş yapan kullanıcı ve rolü; oturum değişirse ekran yeniden çizilir
     final auth = context.watch<AuthProvider>();
     final user = auth.user;
 
@@ -139,125 +140,134 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: SafeArea(
-        // Tablette içerik ortada, en fazla 480 piksel genişlikte dursun
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              children: [
-                // Kartlar: ekran küçükse kaydırılabilir
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      Text(
-                        user == null
-                            ? 'Hoş geldin'
-                            : 'Hoş geldin, ${user.fullName}',
-                        style: textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Geliştirme durumu',
-                        style: textTheme.bodyMedium
-                            ?.copyWith(color: colors.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: 16),
-                  
-                    // Rol bazlı menü (Zeynep, 7. hafta): kart yalnızca Admin'e eklenir.
-                    // Liste içi "if": koşul false ise kart listeye hiç girmez
-                    if (auth.isAdmin)
-                      Card(
-                        // Diğer kartlardan ayrılsın diye vurgulu renk
-                        color: colors.primaryContainer,
-                        child: ListTile(
-                          leading: Icon(
-                            Icons.admin_panel_settings,
-                            color: colors.onPrimaryContainer,
-                          ),
-                          title: const Text('Yönetim Paneli'),
-                          subtitle: const Text(
-                              'Kullanıcılar, roller, tüm ekip ve projeler'),
-                          trailing: const Icon(Icons.chevron_right),
-                          // push: geri tuşu ana sayfaya dönsün
-                          onTap: () => context.push(AppRoutes.admin),
-                        ),
-                      ),
-
-                      // --dart-define ile verilen API adresi
-                      Card(
-                        child: ListTile(
-                          leading: Icon(Icons.groups, color: colors.primary),
-                          title: const Text('Ekiplerim'),
-                          subtitle: const Text('Ekip kur, üyeleri yönet'),
-                          trailing: const Icon(Icons.chevron_right),
-                          // push: geri tuşuyla ana sayfaya dönülebilsin
-                          onTap: () => context.push(AppRoutes.teams),
-                        ),
-                      ),
-                      
-                      // --dart-define ile verilen API adresi
-                      Card(
-                        child: ListTile(
-                          leading: Icon(Icons.link, color: colors.primary),
-                          title: const Text('API adresi'),
-                          subtitle: Text(AppConfig.apiBaseUrl),
-                        ),
-                      ),
-
-
-                      // Son bağlantı testinin sonucu
-                      Card(
-                        child: ListTile(
-                          leading: Icon(Icons.cable, color: colors.primary),
-                          title: const Text('Bağlantı'),
-                          subtitle: Text(_detail),
-                          trailing: _statusChip(colors),
-                        ),
-                      ),
-
-                      // Uygulamanın hangi aşamada olduğu
-                      Card(
-                        child: ListTile(
-                          leading:
-                              Icon(Icons.phone_android, color: colors.primary),
-                          title: const Text('Sürüm'),
-                          subtitle:
-                              const Text('6. hafta: görev detayı, yorumlar, profil'),
-                        ),
-                      ),
-
-                      // Projeler ekranına geçiş (Onur, 4. hafta)
-                      Card(
-                        child: ListTile(
-                          leading:
-                              Icon(Icons.folder_outlined, color: colors.primary),
-                          title: const Text('Projeler'),
-                          subtitle: const Text('Listele, ekle, düzenle, sil'),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => context.push(AppRoutes.projects),
-                        ),
-                      ),
-
-                      // Profil ekranına geçiş (Onur, 6. hafta)
-                      Card(
-                        child: ListTile(
-                          leading: Icon(Icons.account_circle_outlined,
-                              color: colors.primary),
-                          title: const Text('Profilim'),
-                          subtitle: const Text('Bilgilerim ve bana atanan görevler'),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => context.push(AppRoutes.profile),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Buton her zaman altta sabit; test sürerken pasif
-                Padding(
+        // Telefonda tam genişlik; tablette en fazla 960 piksel, ortada
+        // (8. hafta: önceden 480'di, tablette kartlar dar bir şeritte kalıyordu)
+        child: ResponsiveCenter(
+          maxWidth: 960,
+          child: Column(
+            children: [
+              // Kartlar: ekran küçükse kaydırılabilir
+              Expanded(
+                child: ListView(
                   padding: const EdgeInsets.all(16),
+                  children: [
+                    Text(
+                      user == null
+                          ? 'Hoş geldin'
+                          : 'Hoş geldin, ${user.fullName}',
+                      style: textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Geliştirme durumu',
+                      style: textTheme.bodyMedium
+                          ?.copyWith(color: colors.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Telefonda alt alta, tablette iki sütun (Onur, 8. hafta)
+                    ResponsiveGrid(
+                      minItemWidth: 340,
+                      maxColumns: 2,
+                      children: [
+                        // Rol bazlı menü (Zeynep, 7. hafta): kart yalnızca Admin'e eklenir.
+                        // Liste içi "if": koşul false ise kart listeye hiç girmez
+                        if (auth.isAdmin)
+                          Card(
+                            // Diğer kartlardan ayrılsın diye vurgulu renk
+                            color: colors.primaryContainer,
+                            child: ListTile(
+                              leading: Icon(
+                                Icons.admin_panel_settings,
+                                color: colors.onPrimaryContainer,
+                              ),
+                              title: const Text('Yönetim Paneli'),
+                              subtitle: const Text(
+                                  'Kullanıcılar, roller, tüm ekip ve projeler'),
+                              trailing: const Icon(Icons.chevron_right),
+                              // push: geri tuşu ana sayfaya dönsün
+                              onTap: () => context.push(AppRoutes.admin),
+                            ),
+                          ),
+
+                        // Ekipler ekranına geçiş
+                        Card(
+                          child: ListTile(
+                            leading: Icon(Icons.groups, color: colors.primary),
+                            title: const Text('Ekiplerim'),
+                            subtitle: const Text('Ekip kur, üyeleri yönet'),
+                            trailing: const Icon(Icons.chevron_right),
+                            // push: geri tuşuyla ana sayfaya dönülebilsin
+                            onTap: () => context.push(AppRoutes.teams),
+                          ),
+                        ),
+
+                        // Projeler ekranına geçiş (Onur, 4. hafta)
+                        Card(
+                          child: ListTile(
+                            leading: Icon(Icons.folder_outlined,
+                                color: colors.primary),
+                            title: const Text('Projeler'),
+                            subtitle: const Text('Listele, ekle, düzenle, sil'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => context.push(AppRoutes.projects),
+                          ),
+                        ),
+
+                        // Profil ekranına geçiş (Onur, 6. hafta)
+                        Card(
+                          child: ListTile(
+                            leading: Icon(Icons.account_circle_outlined,
+                                color: colors.primary),
+                            title: const Text('Profilim'),
+                            subtitle:
+                                const Text('Bilgilerim ve bana atanan görevler'),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => context.push(AppRoutes.profile),
+                          ),
+                        ),
+
+                        // --dart-define ile verilen API adresi
+                        Card(
+                          child: ListTile(
+                            leading: Icon(Icons.link, color: colors.primary),
+                            title: const Text('API adresi'),
+                            subtitle: Text(AppConfig.apiBaseUrl),
+                          ),
+                        ),
+
+                        // Son bağlantı testinin sonucu
+                        Card(
+                          child: ListTile(
+                            leading: Icon(Icons.cable, color: colors.primary),
+                            title: const Text('Bağlantı'),
+                            subtitle: Text(_detail),
+                            trailing: _statusChip(colors),
+                          ),
+                        ),
+
+                        // Uygulamanın hangi aşamada olduğu
+                        Card(
+                          child: ListTile(
+                            leading: Icon(Icons.phone_android,
+                                color: colors.primary),
+                            title: const Text('Sürüm'),
+                            subtitle: const Text(
+                                '8. hafta: telefon ve tablet uyumlu arayüz'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              // Buton her zaman altta sabit; test sürerken pasif.
+              // Tablette 960 piksel uzunluğunda buton olmasın diye 480 ile sınırlı
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
                   child: FilledButton.icon(
                     onPressed: isTesting ? null : _testConnection,
                     icon: isTesting
@@ -270,8 +280,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     label: const Text('API bağlantısını test et'),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
