@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../config/app_router.dart';
+import '../config/breakpoints.dart';
+import '../models/auth_user.dart';
 import '../models/task_item.dart';
 import '../models/user_profile.dart';
 import '../services/api_exception.dart';
@@ -31,8 +33,6 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  static const _wideLayoutWidth = 720.0;
-
   late final ApiService _api;
 
   UserProfile? _profile;
@@ -116,7 +116,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth >= _wideLayoutWidth;
+        final isWide = constraints.maxWidth >= Breakpoints.twoPane;
 
         // Telefon: tek liste (bilgi kartı + görevler)
         if (!isWide) {
@@ -213,7 +213,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               alignment: WrapAlignment.center,
               children: [
                 for (final role in profile.roles)
-                  role == 'Admin'
+                  // Rol adı API ile aynı sabitten (elle 'Admin' yazılmaz)
+                  role == AppRoles.admin
                       ? StatusChip(
                           label: 'Yönetici',
                           backgroundColor: colors.tertiaryContainer,

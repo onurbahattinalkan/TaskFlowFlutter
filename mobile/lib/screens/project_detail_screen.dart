@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../config/app_router.dart';
+import '../config/breakpoints.dart';
 import '../models/project.dart';
 import '../models/task_item.dart';
 import '../services/api_exception.dart';
@@ -19,6 +20,8 @@ import '../widgets/task_status_style.dart';
 // Geniş ekranda 3 sütun yan yana (sürükle-bırak),
 // telefonda her sütun bir sekme (kart menüsünden taşıma).
 // Panonun üstünde arama + filtre (durum, bana atananlar) var (Onur, 7. hafta).
+// 8. hafta: kısa ekranda (yatay telefon) başlık kartı yerine tek satırlık özet,
+// çok geniş ekranda (yatay tablet) başlık ve filtre yan yana.
 class ProjectDetailScreen extends StatefulWidget {
   const ProjectDetailScreen({
     super.key,
@@ -40,9 +43,6 @@ class ProjectDetailScreen extends StatefulWidget {
 }
 
 class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
-  // Bu genişlikten itibaren sütunlar yan yana sığar (tablet, yatay telefon)
-  static const _wideLayoutWidth = 720.0;
-
   static final _dateFormat = DateFormat('dd.MM.yyyy');
 
   late final ApiService _api;
@@ -57,6 +57,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
 
   // Arama + filtre ayarları; başta filtre yok (tüm görevler)
   TaskFilter _filter = const TaskFilter();
+
+  // Filtre çubuğu düzene göre ağaçta yer değiştirir (başlığın yanı / altı).
+  // GlobalKey ile taşınınca durumu korunur: arama kutusu odağı ve yazı kaybolmaz
+  // (ör. tablette klavye açılıp düzen değiştiğinde)
+  final _filterBarKey = GlobalKey();
 
   @override
   void initState() {
@@ -213,20 +218,62 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       );
     }
 
-    // Ekran genişliğine göre düzen seç
+    // Ekranın bu gövdeye kalan alanına göre düzen seç (Onur, 8. hafta)
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth >= _wideLayoutWidth;
-        // Aramada klavye açıkken başlık kartı gizlenir, pano sığsın
+        // Sütunlar yan yana sığıyor mu? (tablet, yatay telefon)
+        final isWide = constraints.maxWidth >= Breakpoints.twoPane;
+        // Yatay telefonda yükseklik az: büyük başlık kartı panoya yer bırakmıyor
+        final isShort = constraints.maxHeight < Breakpoints.shortHeight;
+        // Aramada klavye açıkken başlık gizlenir, pano sığsın
         final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+
+        final Widget? header = isKeyboardOpen
+            ? null
+            : isShort
+                ? _buildCompactHeader(project)
+                : _buildHeader(project);
+
+        // Hiç görev yoksa aranacak bir şey de yok, filtre gizlenir
+        final Widget? filterBar = _tasks.isEmpty
+            ? null
+            : TaskFilterBar(
+                key: _filterBarKey,
+                filter: _filter,
+                onChanged: (filter) => setState(() => _filter = filter),
+                showOnlyMine: widget.currentUserId.isNotEmpty,
+                totalCount: _tasks.length,
+                resultCount: _visibleTasks.length,
+              );
+
+        // Yatay tablette başlık ve filtre yan yana: dikeyde yer kazanılır
+        final sideBySide = constraints.maxWidth >= Breakpoints.expanded &&
+            header != null &&
+            filterBar != null &&
+            !isShort;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!isKeyboardOpen)
+            // Başlık + filtre aynı satırda (null kontrolü Dart'ın tür denetimi için)
+            if (sideBySide && header != null && filterBar != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: _buildHeader(project),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: header),
+                    const SizedBox(width: 16),
+                    Expanded(child: filterBar),
+                  ],
+                ),
+              )
+            else if (header != null)
+              Padding(
+                padding: isShort
+                    ? const EdgeInsets.fromLTRB(16, 8, 16, 4)
+                    : const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: header,
               )
             else
               const SizedBox(height: 8),
@@ -239,17 +286,10 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                   onRetry: () => _load(),
                 ),
               ),
-            // Hiç görev yoksa aranacak bir şey de yok, filtre gizlenir
-            if (_tasks.isNotEmpty)
+            if (filterBar != null && !sideBySide)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: TaskFilterBar(
-                  filter: _filter,
-                  onChanged: (filter) => setState(() => _filter = filter),
-                  showOnlyMine: widget.currentUserId.isNotEmpty,
-                  totalCount: _tasks.length,
-                  resultCount: _visibleTasks.length,
-                ),
+                child: filterBar,
               ),
             Expanded(child: _buildBoard(isWide)),
           ],
@@ -318,14 +358,22 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     );
   }
 
+  // İlerleme filtreden bağımsız: projenin tüm görevleri sayılır
+  int get _doneCount =>
+      _tasks.where((t) => t.status == TaskStatus.done).length;
+
+  String get _progressText => _tasks.isEmpty
+      ? 'Bu projede henüz görev yok'
+      : '$_doneCount / ${_tasks.length} görev tamamlandı';
+
+  // Görev yoksa 0 (sıfıra bölme olmasın)
+  double get _progressValue =>
+      _tasks.isEmpty ? 0 : _doneCount / _tasks.length;
+
   // Proje bilgileri + ilerleme çubuğu
   Widget _buildHeader(Project project) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-
-    // İlerleme filtreden bağımsız: projenin tüm görevleri sayılır
-    final total = _tasks.length;
-    final done = _tasks.where((t) => t.status == TaskStatus.done).length;
     final dates = _dateRange(project);
     final description = project.description;
 
@@ -356,24 +404,61 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
               ),
             ],
             const SizedBox(height: 12),
-            Text(
-              total == 0
-                  ? 'Bu projede henüz görev yok'
-                  : '$done / $total görev tamamlandı',
-              style: textTheme.labelLarge,
-            ),
+            Text(_progressText, style: textTheme.labelLarge),
             const SizedBox(height: 6),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
-                // Görev yoksa 0 (sıfıra bölme olmasın)
-                value: total == 0 ? 0 : done / total,
+                value: _progressValue,
                 minHeight: 8,
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  // Kısa ekran (yatay telefon) için tek satırlık özet: ekip + ilerleme.
+  // Açıklama ve tarihler gizlenir; pano için yer kalır (Onur, 8. hafta)
+  Widget _buildCompactHeader(Project project) {
+    final textTheme = Theme.of(context).textTheme;
+    final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
+
+    return Row(
+      children: [
+        Icon(Icons.groups_outlined, size: 18, color: mutedColor),
+        const SizedBox(width: 6),
+        // Uzun ekip adı veya dar ekran: metinler "..." ile kısalır, taşmaz
+        Flexible(
+          child: Text(
+            project.teamName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: mutedColor),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Flexible(
+          child: Text(
+            _progressText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelLarge,
+          ),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 120,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: _progressValue,
+              minHeight: 6,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -484,4 +569,4 @@ class _HeaderInfo extends StatelessWidget {
       ],
     );
   }
-}
+}

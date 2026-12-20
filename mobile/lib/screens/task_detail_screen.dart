@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../config/app_router.dart';
+import '../config/breakpoints.dart';
 import '../models/comment.dart';
 import '../models/project.dart';
 import '../models/task_item.dart';
@@ -51,9 +52,6 @@ class TaskDetailScreen extends StatefulWidget {
 }
 
 class _TaskDetailScreenState extends State<TaskDetailScreen> {
-  // Bu genişlikten itibaren bilgiler ve yorumlar yan yana
-  static const _wideLayoutWidth = 720.0;
-
   static final _dateFormat = DateFormat('dd.MM.yyyy');
   static final _dateTimeFormat = DateFormat('dd.MM.yyyy HH:mm');
 
@@ -296,7 +294,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        return constraints.maxWidth >= _wideLayoutWidth
+        return constraints.maxWidth >= Breakpoints.twoPane
             ? _buildWide(task)
             : _buildNarrow(task);
       },
