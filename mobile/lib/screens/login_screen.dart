@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../config/app_router.dart';
+import '../config/breakpoints.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_exception.dart';
 import '../utils/validators.dart';
@@ -72,6 +73,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    // Yatay telefonda yükseklik az: büyük logo gizlenir, form ilk bakışta görünür
+    // (MediaQuery ile tüm ekranın yüksekliğine bakılır; Onur, 8. hafta)
+    final isShort = context.isShortScreen;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Giriş Yap')),
@@ -90,8 +94,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Icon(Icons.task_alt, size: 64, color: colors.primary),
-                      const SizedBox(height: 8),
+                      if (!isShort) ...[
+                        Icon(Icons.task_alt, size: 64, color: colors.primary),
+                        const SizedBox(height: 8),
+                      ],
                       Text(
                         'TaskFlow Mobil',
                         textAlign: TextAlign.center,
@@ -104,7 +110,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: textTheme.bodyMedium
                             ?.copyWith(color: colors.onSurfaceVariant),
                       ),
-                      const SizedBox(height: 32),
+                      SizedBox(height: isShort ? 16 : 32),
 
                       // Sunucu hatası varsa formun üstünde
                       if (_errorMessage != null) ...[
@@ -164,7 +170,6 @@ class _LoginScreenState extends State<LoginScreen> {
                               )
                             : const Text('Giriş Yap'),
                       ),
-                      // ↓↓↓ YENİ EKLENEN KISIM ↓↓↓
                       const SizedBox(height: 8),
                       TextButton(
                         // push: kayıt ekranında geri oku çıksın
@@ -173,7 +178,6 @@ class _LoginScreenState extends State<LoginScreen> {
                             : () => context.push(AppRoutes.register),
                         child: const Text('Hesabın yok mu? Kayıt ol'),
                       ),
-                      // ↑↑↑ YENİ EKLENEN KISIM ↑↑↑
                     ],
                   ),
                 ),
@@ -184,4 +188,4 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
-}
+}

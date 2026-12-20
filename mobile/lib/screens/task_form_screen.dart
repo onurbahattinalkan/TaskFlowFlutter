@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../config/breakpoints.dart';
 import '../models/task_item.dart';
 import '../models/team.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../utils/task_validators.dart';
 import '../widgets/error_banner.dart';
+import '../widgets/state_views.dart';
 import '../widgets/task_status_style.dart';
 
 // Görev ekleme ve düzenleme formu: tek ekran, iki mod.
@@ -298,105 +300,105 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   }
 
   Widget _buildBody() {
+    // 8. hafta: diğer ekranlarla aynı yükleniyor / hata görünümleri
     if (_isLoadingData) {
-      return const Center(child: CircularProgressIndicator());
+      return const LoadingView();
     }
 
     if (_loadError != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ErrorBanner(message: _loadError!),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _retryLoad,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Tekrar dene'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+      return ErrorView(message: _loadError!, onRetry: _retryLoad);
     }
 
-    return Center(
-      // Klavye açılınca taşmasın diye kaydırılabilir
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          // Tablette form ortada, en fazla 480 piksel
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Form(
-            key: _formKey,
-            autovalidateMode: _autovalidateMode,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Sunucu hatası varsa formun üstünde
-                if (_errorMessage != null) ...[
-                  ErrorBanner(message: _errorMessage!),
-                  const SizedBox(height: 16),
-                ],
+    // Tablette ve yatay telefonda form biraz daha geniş,
+    // son tarih ve durum yan yana (Onur, 8. hafta)
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= Breakpoints.medium;
 
-                TextFormField(
-                  controller: _titleController,
-                  enabled: !_isSaving,
-                  textInputAction: TextInputAction.next,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Görev başlığı',
-                    prefixIcon: Icon(Icons.task_alt),
-                  ),
-                  validator: TaskValidators.title,
+        return Center(
+          // Klavye açılınca taşmasın diye kaydırılabilir
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: isWide ? 640 : 480),
+              child: Form(
+                key: _formKey,
+                autovalidateMode: _autovalidateMode,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Sunucu hatası varsa formun üstünde
+                    if (_errorMessage != null) ...[
+                      ErrorBanner(message: _errorMessage!),
+                      const SizedBox(height: 16),
+                    ],
+
+                    TextFormField(
+                      controller: _titleController,
+                      enabled: !_isSaving,
+                      textInputAction: TextInputAction.next,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        labelText: 'Görev başlığı',
+                        prefixIcon: Icon(Icons.task_alt),
+                      ),
+                      validator: TaskValidators.title,
+                    ),
+                    const SizedBox(height: 16),
+
+                    TextFormField(
+                      controller: _descriptionController,
+                      enabled: !_isSaving,
+                      minLines: 3,
+                      maxLines: 6,
+                      keyboardType: TextInputType.multiline,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        labelText: 'Açıklama (isteğe bağlı)',
+                        alignLabelWithHint: true,
+                      ),
+                      validator: TaskValidators.description,
+                    ),
+                    const SizedBox(height: 16),
+
+                    _buildAssigneeField(),
+                    const SizedBox(height: 16),
+
+                    if (isWide)
+                      Row(
+                        // Tarih alanında hata çıkınca alanlar üstten hizalı kalsın
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: _buildDueDateField()),
+                          const SizedBox(width: 16),
+                          Expanded(child: _buildStatusField()),
+                        ],
+                      )
+                    else ...[
+                      _buildDueDateField(),
+                      const SizedBox(height: 16),
+                      _buildStatusField(),
+                    ],
+                    const SizedBox(height: 24),
+
+                    // İstek sürerken pasif
+                    FilledButton(
+                      onPressed: _isSaving ? null : _submit,
+                      child: _isSaving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Kaydet'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-
-                TextFormField(
-                  controller: _descriptionController,
-                  enabled: !_isSaving,
-                  minLines: 3,
-                  maxLines: 6,
-                  keyboardType: TextInputType.multiline,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'Açıklama (isteğe bağlı)',
-                    alignLabelWithHint: true,
-                  ),
-                  validator: TaskValidators.description,
-                ),
-                const SizedBox(height: 16),
-
-                _buildAssigneeField(),
-                const SizedBox(height: 16),
-
-                _buildDueDateField(),
-                const SizedBox(height: 16),
-
-                _buildStatusField(),
-                const SizedBox(height: 24),
-
-                // İstek sürerken pasif
-                FilledButton(
-                  onPressed: _isSaving ? null : _submit,
-                  child: _isSaving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Kaydet'),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -481,6 +483,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
   Widget _buildStatusField() {
     return DropdownButtonFormField<TaskStatus>(
       initialValue: _status,
+      // Yarım genişlikte (tablet) de taşmasın
+      isExpanded: true,
       decoration: const InputDecoration(
         labelText: 'Durum',
         prefixIcon: Icon(Icons.view_kanban_outlined),
@@ -493,7 +497,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               children: [
                 Icon(status.icon, size: 20),
                 const SizedBox(width: 8),
-                Text(status.label),
+                Flexible(
+                  child: Text(status.label, overflow: TextOverflow.ellipsis),
+                ),
               ],
             ),
           ),
@@ -505,4 +511,4 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
             },
     );
   }
-}
+}
