@@ -120,9 +120,7 @@ class _ProjectFormScreenState extends State<ProjectFormScreen> {
     _loadData();
   }
 
-  // GEÇİCİ: Ekip listesini Zeynep'in GET /api/teams uç noktası sağlayacak.
-  // Birleştirmeden sonra gövde sadece şu olacak:  return _api.getTeams();
-    // Kullanıcının ekipleri (GET /api/teams); Admin için tüm ekipler
+  // Kullanıcının ekipleri (GET /api/teams); Admin için tüm ekipler
   Future<List<Team>> _loadTeams() {
     return _api.getTeams();
   }
