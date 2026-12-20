@@ -1,6 +1,21 @@
 @TaskFlowApi_HostAddress = http://localhost:5216
 
-GET {{TaskFlowApi_HostAddress}}/weatherforecast/
+# Visual Studio / VS Code REST Client ile hızlı deneme.
+# Token almak için önce giriş yapın, dönen "token" değerini aşağıya yapıştırın.
+# (Asıl test arayüzü Swagger: http://localhost:5216/swagger)
+
+POST {{TaskFlowApi_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "ornek@taskflow.com",
+  "password": "Sifre123"
+}
+
+###
+
+GET {{TaskFlowApi_HostAddress}}/api/auth/me
 Accept: application/json
+Authorization: Bearer TOKEN_BURAYA
 
 ###

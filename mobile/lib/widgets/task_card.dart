@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../config/app_theme.dart';
 import '../models/task_item.dart';
+import '../utils/task_dates.dart';
 import 'task_status_style.dart';
 
 // Kanban panosundaki tek görev kartı.
@@ -30,22 +31,14 @@ class TaskCard extends StatelessWidget {
 
   static final _dateFormat = DateFormat('dd.MM.yyyy');
 
-  // Son tarihi geçmiş ve henüz tamamlanmamış mı?
-  bool get _isOverdue {
-    final due = task.dueDate;
-    if (due == null || task.status == TaskStatus.done) return false;
-
-    // Saat farkı karışmasın diye bugünü gece yarısı olarak al
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    return due.isBefore(today);
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final isDone = task.status == TaskStatus.done;
+    // Son tarihi geçmiş ve bitmemiş mi? (8. hafta: Görev Detayı ve Profil ile
+    // aynı ortak fonksiyon; önceden bu hesap burada ayrıca yazılmıştı)
+    final isOverdue = isTaskOverdue(task.dueDate, task.status);
     final infoStyle =
         textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant);
 
@@ -100,12 +93,12 @@ class TaskCard extends StatelessWidget {
                     ),
                     if (task.dueDate != null)
                       _InfoItem(
-                        icon: _isOverdue
+                        icon: isOverdue
                             ? Icons.warning_amber_rounded
                             : Icons.event_outlined,
                         text: _dateFormat.format(task.dueDate!),
                         // Gecikmiş görevin tarihi kırmızı
-                        style: _isOverdue
+                        style: isOverdue
                             ? infoStyle?.copyWith(
                                 color: colors.error,
                                 fontWeight: FontWeight.w600,
@@ -173,4 +166,4 @@ class _InfoItem extends StatelessWidget {
       ],
     );
   }
-}
+}

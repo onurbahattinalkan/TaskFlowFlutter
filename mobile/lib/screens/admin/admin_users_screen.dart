@@ -7,21 +7,27 @@ import '../../models/auth_user.dart'; // 6b: AppRoles sabitleri
 import '../../providers/auth_provider.dart';
 import '../../services/api_exception.dart';
 import '../../services/api_service.dart';
+import '../../widgets/responsive_layout.dart';
+import '../../widgets/state_views.dart';
 import '../../widgets/status_chip.dart';
+import '../../widgets/user_avatar.dart';
 
 // 6b: Satır menüsündeki işlemler
 enum _UserAction { makeAdmin, makeUser, lock, unlock }
 
 // Kullanıcı yönetimi (yalnızca Admin): liste, arama, rol atama, kilitleme
 class AdminUsersScreen extends StatefulWidget {
-  const AdminUsersScreen({super.key});
+  const AdminUsersScreen({super.key, this.api});
+
+  // Testte sahte servis verilebilsin diye dışarıdan alınabilir (8. hafta)
+  final ApiService? api;
 
   @override
   State<AdminUsersScreen> createState() => _AdminUsersScreenState();
 }
 
 class _AdminUsersScreenState extends State<AdminUsersScreen> {
-  final _api = ApiService();
+  late final ApiService _api;
   final _searchController = TextEditingController();
 
   // Ekranın durumu
@@ -35,6 +41,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   @override
   void initState() {
     super.initState();
+    _api = widget.api ?? ApiService();
     // Ekran açılınca listeyi bir kez çek
     _loadUsers();
   }
@@ -197,72 +204,50 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Kullanıcılar')),
       body: SafeArea(
-        // Tablette liste ortada, en fazla 600 piksel genişlikte
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Column(
-              children: [
-                // Arama kutusu: klavyedeki "ara" tuşuyla API'ye gider
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: TextField(
-                    controller: _searchController,
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      labelText: 'Ad, kullanıcı adı veya e-posta ara',
-                      prefixIcon: const Icon(Icons.search),
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        tooltip: 'Aramayı temizle',
-                        icon: const Icon(Icons.clear),
-                        onPressed: _clearSearch,
-                      ),
+        // Telefonda tek sütun; tablette kullanıcı kartları 2 sütun (8. hafta)
+        child: ResponsiveCenter(
+          maxWidth: 1200,
+          child: Column(
+            children: [
+              // Arama kutusu: klavyedeki "ara" tuşuyla API'ye gider
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: TextField(
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    labelText: 'Ad, kullanıcı adı veya e-posta ara',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      tooltip: 'Aramayı temizle',
+                      icon: const Icon(Icons.clear),
+                      onPressed: _clearSearch,
                     ),
-                    onSubmitted: (_) => _loadUsers(),
                   ),
+                  onSubmitted: (_) => _loadUsers(),
                 ),
+              ),
 
-                // Listenin kendisi kalan alanı doldurur
-                Expanded(child: _buildBody(currentUserId)),
-              ],
-            ),
+              // Listenin kendisi kalan alanı doldurur
+              Expanded(child: _buildBody(currentUserId)),
+            ],
           ),
         ),
       ),
     );
   }
 
-  // Duruma göre: yükleniyor / hata / boş / liste
+  // Duruma göre: yükleniyor / hata / boş / liste.
+  // 8. hafta: diğer ekranlarla aynı görünsün diye ortak durum görünümleri
   Widget _buildBody(String? currentUserId) {
     // 1) İstek sürüyor
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const LoadingView(message: 'Kullanıcılar yükleniyor...');
     }
 
     // 2) Hata: mesaj + tekrar dene
     if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.error_outline,
-                  size: 48, color: Theme.of(context).colorScheme.error),
-              const SizedBox(height: 12),
-              Text(_error!, textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: _loadUsers,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Tekrar dene'),
-              ),
-            ],
-          ),
-        ),
-      );
+      return ErrorView(message: _error!, onRetry: _loadUsers);
     }
 
     // 3) Boş liste: aramaya göre farklı mesaj.
@@ -274,36 +259,42 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            const SizedBox(height: 120),
-            Center(
-              child: Text(searching
+            EmptyView(
+              icon: searching ? Icons.search_off : Icons.people_outline,
+              message: searching
                   ? 'Aramaya uyan kullanıcı bulunamadı.'
-                  : 'Henüz kullanıcı yok.'),
+                  : 'Henüz kullanıcı yok.',
+              padding: const EdgeInsets.fromLTRB(16, 80, 16, 32),
             ),
           ],
         ),
       );
     }
 
-    // 4) Liste
+    // 4) Liste: telefonda alt alta, tablette 2 sütun
     return RefreshIndicator(
       onRefresh: () => _loadUsers(showSpinner: false),
-      child: ListView.separated(
+      child: ListView(
         // Liste kısa olsa bile aşağı çekilebilsin
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        itemCount: _users.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (context, index) {
-          final user = _users[index];
-          return _UserTile(
-            user: user,
-            isMe: user.id == currentUserId,
-            // 6b: satır meşgul mü + menüden seçilen işlem
-            busy: _busyIds.contains(user.id),
-            onAction: (action) => _runAction(user, action),
-          );
-        },
+        children: [
+          ResponsiveGrid(
+            minItemWidth: 360,
+            maxColumns: 2,
+            runSpacing: 8,
+            children: [
+              for (final user in _users)
+                _UserTile(
+                  user: user,
+                  isMe: user.id == currentUserId,
+                  // 6b: satır meşgul mü + menüden seçilen işlem
+                  busy: _busyIds.contains(user.id),
+                  onAction: (action) => _runAction(user, action),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -392,15 +383,14 @@ class _UserTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
-    // Ad boşsa kullanıcı adını göster; avatar için baş harf
+    // Ad boşsa kullanıcı adını göster
     final displayName = user.fullName.isNotEmpty ? user.fullName : user.userName;
-    final initial =
-        displayName.isNotEmpty ? displayName.substring(0, 1).toUpperCase() : '?';
 
     return Card(
       margin: EdgeInsets.zero,
       child: ListTile(
-        leading: CircleAvatar(child: Text(initial)),
+        // Baş harfli avatar (yorumlar ve profildekiyle aynı)
+        leading: UserAvatar(fullName: displayName, radius: 20),
         title: Text(displayName),
         trailing: _buildTrailing(), // 6b
         subtitle: Column(
@@ -448,4 +438,4 @@ class _UserTile extends StatelessWidget {
       ),
     );
   }
-}
+}
