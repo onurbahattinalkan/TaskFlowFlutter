@@ -12,12 +12,17 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 
 using Microsoft.IdentityModel.JsonWebTokens;
+using TaskFlowApi.Errors;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
 builder.Services.AddControllers();
+
+// Ortak hata yanıtı (Zeynep, 8. hafta): tüm hatalar aynı JSON biçiminde ve Türkçe
+// "message" alanıyla döner. Ayrıntılar Errors/ApiErrorSetup.cs içinde.
+builder.Services.AddApiErrorHandling();
 
 
 
@@ -192,6 +197,14 @@ builder.Services.AddSwaggerGen(options =>
 
 
 var app = builder.Build();
+
+// En dışta: sonraki adımlardan birinde yakalanmamış hata olursa
+// GlobalExceptionHandler JSON hata yanıtı üretir (HTML hata sayfası veya boş 500 yerine)
+app.UseExceptionHandler();
+
+// Gövdesi boş hata cevaplarına (token yok 401, Admin değil 403, olmayan adres 404)
+// aynı JSON biçimini ekler; mobil her durumda "message" alanını okuyabilir
+app.UseStatusCodePages();
 
 // Açılışta rolleri ve admin hesabını oluştur (zaten varsa dokunmaz)
 await DbSeeder.SeedAsync(app.Services);
