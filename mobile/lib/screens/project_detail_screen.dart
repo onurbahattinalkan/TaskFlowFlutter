@@ -246,17 +246,15 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 resultCount: _visibleTasks.length,
               );
 
-        // Yatay tablette başlık ve filtre yan yana: dikeyde yer kazanılır
-        final sideBySide = constraints.maxWidth >= Breakpoints.expanded &&
-            header != null &&
-            filterBar != null &&
-            !isShort;
+        final canSideBySide =
+            constraints.maxWidth >= Breakpoints.expanded && !isShort;
+        final sideBySide = canSideBySide && header != null && filterBar != null;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Başlık + filtre aynı satırda (null kontrolü Dart'ın tür denetimi için)
-            if (sideBySide && header != null && filterBar != null)
+              if (sideBySide)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Row(
@@ -569,4 +567,4 @@ class _HeaderInfo extends StatelessWidget {
       ],
     );
   }
-}
+}
