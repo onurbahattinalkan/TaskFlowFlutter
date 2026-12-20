@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlowApi.Data;
 using TaskFlowApi.Dtos.Comments;
 using TaskFlowApi.Models;
@@ -18,7 +17,7 @@ namespace TaskFlowApi.Controllers;
 
 [ApiController]
 [Route("api")]
-public class CommentsController : ControllerBase
+public class CommentsController : ApiControllerBase
 {
     private readonly AppDbContext _context;
 
@@ -50,18 +49,18 @@ public class CommentsController : ControllerBase
     public async Task<ActionResult<IEnumerable<CommentDto>>> GetByTask(int taskId)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         // Görev yoksa boş liste yerine 404: "yorum yok" ile "görev yok" karışmasın
         var teamId = await GetTaskTeamIdAsync(taskId);
         if (teamId is null)
         {
-            return NotFound(new { message = "Görev bulunamadı." });
+            return NotFoundError("Görev bulunamadı.");
         }
 
         if (!await _teamAuth.IsMemberAsync(userId, teamId.Value))
         {
-            return Forbidden("Bu görevin ekibinde değilsiniz.");
+            return ForbiddenError("Bu görevin ekibinde değilsiniz.");
         }
 
         // Sohbet gibi okunsun diye eskiden yeniye
@@ -87,18 +86,18 @@ public class CommentsController : ControllerBase
         var userId = GetCurrentUserId();
         if (userId is null)
         {
-            return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+            return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
         }
 
         var teamId = await GetTaskTeamIdAsync(taskId);
         if (teamId is null)
         {
-            return NotFound(new { message = "Görev bulunamadı." });
+            return NotFoundError("Görev bulunamadı.");
         }
 
         if (!await _teamAuth.IsMemberAsync(userId, teamId.Value))
         {
-            return Forbidden("Sadece üyesi olduğunuz ekibin görevlerine yorum yazabilirsiniz.");
+            return ForbiddenError("Sadece üyesi olduğunuz ekibin görevlerine yorum yazabilirsiniz.");
         }
 
         var comment = new Comment
@@ -133,7 +132,7 @@ public class CommentsController : ControllerBase
 
         if (comment is null)
         {
-            return NotFound(new { message = "Yorum bulunamadı." });
+            return NotFoundError("Yorum bulunamadı.");
         }
 
         // Kimliği biliniyor ama yetkisi yoksa 403 (401 değil)
@@ -142,8 +141,7 @@ public class CommentsController : ControllerBase
 
         if (!isOwner && !isAdmin)
         {
-            return StatusCode(StatusCodes.Status403Forbidden,
-                new { message = "Sadece kendi yorumunuzu silebilirsiniz." });
+            return ForbiddenError("Sadece kendi yorumunuzu silebilirsiniz.");
         }
 
         _context.Comments.Remove(comment);
@@ -152,14 +150,6 @@ public class CommentsController : ControllerBase
         return NoContent();
     }
 
-    // Token'daki "sub" claim'i = kullanıcının Id'si
-    // (Program.cs'te MapInboundClaims = false olduğu için adı değişmeden gelir)
-    private string? GetCurrentUserId()
-    {
-        return User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
-    }
-
-    
     // Görevin ekip Id'si (görev → proje → ekip); görev yoksa null
     private Task<int?> GetTaskTeamIdAsync(int taskId)
     {
@@ -167,11 +157,5 @@ public class CommentsController : ControllerBase
             .Where(t => t.Id == taskId)
             .Select(t => (int?)t.Project.TeamId)
             .FirstOrDefaultAsync();
-    }
-
-    // 403 + Türkçe mesaj (mobildeki ApiException "message" alanını okuyor)
-    private ObjectResult Forbidden(string message)
-    {
-        return StatusCode(StatusCodes.Status403Forbidden, new { message });
     }
 }

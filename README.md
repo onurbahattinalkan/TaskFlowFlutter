@@ -128,9 +128,45 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:PORT
 
 > Android emülatörde bilgisayarın `localhost` adresi `10.0.2.2` olarak görünür. `PORT` yerine API'nin çalıştığı portu yazın.
 
-### Varsayılan hesaplar
+### Varsayılan hesaplar ve örnek veri
 
-TODO: Yönetici hesabı ve örnek veri (seed) eklendikten sonra giriş bilgileri burada yazılacak.
+Şifreler depoya konmaz; hepsi `user-secrets` ile tanımlanır. API her açılışta rolleri, Admin hesabını ve (istenirse) örnek veriyi oluşturur; var olan kayıtlara dokunmaz.
+
+**Yönetici (Admin) hesabı:**
+
+```bash
+cd api
+dotnet user-secrets set "AdminUser:Email" "admin@example.com"
+dotnet user-secrets set "AdminUser:UserName" "admin"
+dotnet user-secrets set "AdminUser:FullName" "Sistem Yöneticisi"
+dotnet user-secrets set "AdminUser:Password" "SIFRE"
+```
+
+**Örnek veri (seed):** Development ortamında açıktır (`appsettings.Development.json` → `SeedData:Enabled = true`). Demo hesapların ortak şifresini tanımlamak yeterli:
+
+```bash
+dotnet user-secrets set "SeedData:DemoPassword" "SIFRE"
+```
+
+> Şifre kuralları: en az 6 karakter, en az bir rakam ve bir küçük harf.
+
+API açıldığında 5 demo kullanıcı, 3 ekip, 5 proje, farklı durumlarda görevler (son tarihi geçmiş ve atanmamış olanlar dahil) ve yorumlar eklenir. Tüm demo hesapların şifresi `SeedData:DemoPassword` değeridir:
+
+| E-posta | Ad Soyad | Ekipler |
+|---|---|---|
+| `elif.yilmaz@example.com` | Elif Yılmaz | Mobil Programlama Grubu (Lider), Robotik Kulübü (Üye) |
+| `mert.kaya@example.com` | Mert Kaya | Robotik Kulübü (Lider), Mobil Programlama Grubu (Üye) |
+| `ayse.demir@example.com` | Ayşe Demir | Kampüs Etkinlik Ekibi (Lider), Mobil Programlama Grubu (Üye) |
+| `can.ozturk@example.com` | Can Öztürk | Robotik Kulübü (Üye) |
+| `deniz.arslan@example.com` | Deniz Arslan | Robotik Kulübü (Üye), Kampüs Etkinlik Ekibi (Üye) |
+
+Örnek veri yalnızca bir kez eklenir. Baştan oluşturmak için veritabanını sıfırlayın:
+
+```bash
+dotnet ef database drop
+dotnet ef database update
+dotnet run
+```
 
 ## Web API ve Swagger
 
@@ -161,6 +197,32 @@ Proje (Project) ve Görev (TaskItem) varlıkları için tam CRUD uç noktaları 
 
 Ekip uç noktaları geliştikçe eklenecektir.
 
+### Hata yanıtı biçimi
+
+Tüm hata cevapları aynı JSON biçimindedir ([RFC 7807 Problem Details](https://www.rfc-editor.org/rfc/rfc7807) + Türkçe `message` alanı). Mobil uygulama kullanıcıya `message` alanını gösterir; doğrulama hatalarında alan bazlı mesajlar `errors` içindedir.
+
+```json
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "Geçersiz istek",
+  "status": 400,
+  "message": "Proje adı zorunludur.",
+  "errors": { "Name": ["Proje adı zorunludur."] },
+  "traceId": "00-..."
+}
+```
+
+| Durum | Ne zaman |
+|---|---|
+| 400 | Doğrulama hatası veya okunamayan JSON (`errors` alanı dolu) |
+| 401 | Token yok/geçersiz veya hatalı giriş bilgisi |
+| 403 | Giriş yapılmış ama yetki yok (ör. ekip lideri değil, Admin değil) |
+| 404 | Kayıt veya adres bulunamadı |
+| 409 | Veritabanı kuralıyla çakışma |
+| 500 | Beklenmeyen sunucu hatası (ayrıntı yalnızca sunucu loguna yazılır) |
+
+`api/TaskFlowApi.http` dosyasında bu durumları deneyen örnek istekler vardır.
+
 ## Klasör Yapısı
 
 ```
@@ -169,7 +231,8 @@ TaskFlowFlutter/
 │   ├── Controllers/    # API controller'ları
 │   ├── Models/         # Entity sınıfları
 │   ├── Dtos/           # İstek / yanıt modelleri
-│   ├── Data/           # DbContext ve migration'lar
+│   ├── Data/           # DbContext, migration'lar ve seed (örnek veri)
+│   ├── Errors/         # Ortak hata yanıtı biçimi
 │   └── Services/       # Yetki ve token servisleri
 └── mobile/         # Flutter uygulaması
     └── lib/
