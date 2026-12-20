@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlowApi.Data;
 using TaskFlowApi.Dtos.Tasks;
 using TaskFlowApi.Models;
@@ -22,7 +21,7 @@ namespace TaskFlowApi.Controllers;
 
 [ApiController]
 [Route("api")]
-public class TasksController : ControllerBase
+public class TasksController : ApiControllerBase
 {
     private readonly AppDbContext _context;
 
@@ -60,19 +59,19 @@ public class TasksController : ControllerBase
     public async Task<ActionResult<IEnumerable<TaskDto>>> GetByProject(int projectId)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         // Proje yoksa boş liste yerine 404: "görev yok" ile "proje yok" karışmasın
         var teamId = await GetProjectTeamIdAsync(projectId);
         if (teamId is null)
         {
-            return NotFound(new { message = "Proje bulunamadı." });
+            return NotFoundError("Proje bulunamadı.");
         }
 
         // Görevleri sadece projenin ekibindekiler görebilir
         if (!await _teamAuth.IsMemberAsync(userId, teamId.Value))
         {
-            return Forbidden("Bu projenin ekibinde değilsiniz.");
+            return ForbiddenError("Bu projenin ekibinde değilsiniz.");
         }
 
         var tasks = await _context.Tasks
@@ -93,18 +92,18 @@ public class TasksController : ControllerBase
     public async Task<ActionResult<TaskDto>> GetById(int id)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         // Görev → proje → ekip; görev yoksa null
         var teamId = await GetTaskTeamIdAsync(id);
         if (teamId is null)
         {
-            return NotFound(new { message = "Görev bulunamadı." });
+            return NotFoundError("Görev bulunamadı.");
         }
 
         if (!await _teamAuth.IsMemberAsync(userId, teamId.Value))
         {
-            return Forbidden("Bu görevin ekibinde değilsiniz.");
+            return ForbiddenError("Bu görevin ekibinde değilsiniz.");
         }
 
         return Ok(await FindDtoAsync(id));
@@ -119,19 +118,19 @@ public class TasksController : ControllerBase
     public async Task<ActionResult<TaskDto>> Create(int projectId, TaskCreateDto dto)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         // Olmayan projeye görev eklenmesin (yoksa veritabanı hatası → 500 olurdu)
         var teamId = await GetProjectTeamIdAsync(projectId);
         if (teamId is null)
         {
-            return NotFound(new { message = "Proje bulunamadı." });
+            return NotFoundError("Proje bulunamadı.");
         }
 
         // Önce yetki: ekip dışındaki biri "atanan kişi ekipte mi" bilgisini öğrenemesin
         if (!await _teamAuth.IsMemberAsync(userId, teamId.Value))
         {
-            return Forbidden("Sadece üyesi olduğunuz ekibin projelerine görev ekleyebilirsiniz.");
+            return ForbiddenError("Sadece üyesi olduğunuz ekibin projelerine görev ekleyebilirsiniz.");
         }
 
         // Atanan kişi (varsa) bu ekibin üyesi olmalı → değilse alan hatası (400)
@@ -170,7 +169,7 @@ public class TasksController : ControllerBase
     public async Task<ActionResult<TaskDto>> Update(int id, TaskUpdateDto dto)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         // Görev, projesiyle birlikte (JOIN) ve takip edilerek çekilir:
         // ekip Id'si projede, güncelleme için de görevin takip edilmesi gerekiyor
@@ -180,14 +179,14 @@ public class TasksController : ControllerBase
 
         if (task is null)
         {
-            return NotFound(new { message = "Görev bulunamadı." });
+            return NotFoundError("Görev bulunamadı.");
         }
 
         var teamId = task.Project.TeamId;
 
         if (!await _teamAuth.IsMemberAsync(userId, teamId))
         {
-            return Forbidden("Sadece üyesi olduğunuz ekibin görevlerini düzenleyebilirsiniz.");
+            return ForbiddenError("Sadece üyesi olduğunuz ekibin görevlerini düzenleyebilirsiniz.");
         }
 
         // Atanan kişi (varsa) bu ekibin üyesi olmalı → değilse alan hatası (400)
@@ -220,7 +219,7 @@ public class TasksController : ControllerBase
     public async Task<ActionResult<TaskDto>> UpdateStatus(int id, TaskStatusUpdateDto dto)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         var task = await _context.Tasks
             .Include(t => t.Project)
@@ -228,12 +227,12 @@ public class TasksController : ControllerBase
 
         if (task is null)
         {
-            return NotFound(new { message = "Görev bulunamadı." });
+            return NotFoundError("Görev bulunamadı.");
         }
 
         if (!await _teamAuth.IsMemberAsync(userId, task.Project.TeamId))
         {
-            return Forbidden("Sadece üyesi olduğunuz ekibin görevlerini taşıyabilirsiniz.");
+            return ForbiddenError("Sadece üyesi olduğunuz ekibin görevlerini taşıyabilirsiniz.");
         }
 
         // Diğer alanlara dokunulmaz; EF sadece Status sütunu için UPDATE üretir
@@ -251,7 +250,7 @@ public class TasksController : ControllerBase
     public async Task<IActionResult> Delete(int id)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         // Ekip Id'si projede olduğu için görev projesiyle birlikte çekilir
         var task = await _context.Tasks
@@ -260,13 +259,13 @@ public class TasksController : ControllerBase
 
         if (task is null)
         {
-            return NotFound(new { message = "Görev bulunamadı." });
+            return NotFoundError("Görev bulunamadı.");
         }
 
         // Silme geri alınamaz: sadece lider
         if (!await _teamAuth.IsLeaderAsync(userId, task.Project.TeamId))
         {
-            return Forbidden("Görevi silmek için ekip lideri olmalısınız.");
+            return ForbiddenError("Görevi silmek için ekip lideri olmalısınız.");
         }
 
         // Cascade ayarı sayesinde görevin yorumları da silinir
@@ -332,17 +331,5 @@ public class TasksController : ControllerBase
 
         return await _context.TeamMembers
             .AnyAsync(tm => tm.TeamId == teamId && tm.UserId == userId);
-    }
-
-    // Kullanıcı Id'si istemciden değil, doğrulanmış token'dan ("sub") okunur
-    private string? GetCurrentUserId()
-    {
-        return User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
-    }
-
-    // 403 + Türkçe mesaj (mobildeki ApiException "message" alanını okuyor)
-    private ObjectResult Forbidden(string message)
-    {
-        return StatusCode(StatusCodes.Status403Forbidden, new { message });
     }
 }

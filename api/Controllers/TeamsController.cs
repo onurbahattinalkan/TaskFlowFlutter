@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlowApi.Data;
 using TaskFlowApi.Dtos.Teams;
 using TaskFlowApi.Models;
@@ -13,7 +12,7 @@ namespace TaskFlowApi.Controllers;
 // [Authorize] yazmaya gerek yok: varsayılan politika tüm uç noktalarda giriş istiyor.
 [ApiController]
 [Route("api/[controller]")]
-public class TeamsController : ControllerBase
+public class TeamsController : ApiControllerBase
 {
     private readonly AppDbContext _context;
     private readonly ITeamAuthorizationService _teamAuth;
@@ -35,7 +34,7 @@ public class TeamsController : ControllerBase
     public async Task<ActionResult<IEnumerable<TeamDto>>> GetAll()
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         var query = _context.Teams.AsNoTracking();
 
@@ -73,16 +72,16 @@ public class TeamsController : ControllerBase
     public async Task<ActionResult<TeamDetailDto>> GetById(int id)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         if (!await _context.Teams.AnyAsync(t => t.Id == id))
         {
-            return NotFound(new { message = "Ekip bulunamadı." });
+            return NotFoundError("Ekip bulunamadı.");
         }
 
         if (!await _teamAuth.IsMemberAsync(userId, id))
         {
-            return Forbidden("Bu ekibin üyesi değilsiniz.");
+            return ForbiddenError("Bu ekibin üyesi değilsiniz.");
         }
 
         return Ok(await FindDetailAsync(id, userId));
@@ -95,7 +94,7 @@ public class TeamsController : ControllerBase
     public async Task<ActionResult<TeamDetailDto>> Create(TeamCreateDto dto)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         var team = new Team
         {
@@ -128,16 +127,16 @@ public class TeamsController : ControllerBase
     public async Task<ActionResult<TeamDetailDto>> AddMember(int id, AddMemberDto dto)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         if (!await _context.Teams.AnyAsync(t => t.Id == id))
         {
-            return NotFound(new { message = "Ekip bulunamadı." });
+            return NotFoundError("Ekip bulunamadı.");
         }
 
         if (!await _teamAuth.IsLeaderAsync(userId, id))
         {
-            return Forbidden("Üye eklemek için ekip lideri olmalısınız.");
+            return ForbiddenError("Üye eklemek için ekip lideri olmalısınız.");
         }
 
         // "@" içeriyorsa e-posta, yoksa kullanıcı adı olarak ara
@@ -180,16 +179,16 @@ public class TeamsController : ControllerBase
     public async Task<ActionResult<TeamDetailDto>> TransferLeadership(int id, TransferLeadershipDto dto)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         if (!await _context.Teams.AnyAsync(t => t.Id == id))
         {
-            return NotFound(new { message = "Ekip bulunamadı." });
+            return NotFoundError("Ekip bulunamadı.");
         }
 
         if (!await _teamAuth.IsLeaderAsync(userId, id))
         {
-            return Forbidden("Liderliği devretmek için ekip lideri olmalısınız.");
+            return ForbiddenError("Liderliği devretmek için ekip lideri olmalısınız.");
         }
 
         // Ekibin tüm üyelikleri takip edilerek çekilir (değiştireceğiz)
@@ -260,17 +259,5 @@ public class TeamsController : ControllerBase
                     .ToList()
             })
             .FirstOrDefaultAsync();
-    }
-
-    // Kullanıcı Id'si istemciden değil, doğrulanmış token'dan ("sub") okunur
-    private string? GetCurrentUserId()
-    {
-        return User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
-    }
-
-    // 403 + Türkçe mesaj (mobildeki ApiException "message" alanını okuyor)
-    private ObjectResult Forbidden(string message)
-    {
-        return StatusCode(StatusCodes.Status403Forbidden, new { message });
     }
 }

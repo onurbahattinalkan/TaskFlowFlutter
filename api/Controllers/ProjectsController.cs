@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlowApi.Data;
 using TaskFlowApi.Dtos.Projects;
 using TaskFlowApi.Models;
@@ -18,7 +17,7 @@ namespace TaskFlowApi.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class ProjectsController : ControllerBase
+public class ProjectsController : ApiControllerBase
 {
     private readonly AppDbContext _context;
 
@@ -54,7 +53,7 @@ public class ProjectsController : ControllerBase
     {
         // Token'da kullanıcı Id'si yoksa (normalde olmaz) 401
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         // Sadece okuma: değişiklik takibine gerek yok
         var query = _context.Projects.AsNoTracking();
@@ -89,19 +88,19 @@ public class ProjectsController : ControllerBase
     public async Task<ActionResult<ProjectDto>> GetById(int id)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         // Önce proje var mı (404), sonra yetki var mı (403)
         var teamId = await GetProjectTeamIdAsync(id);
         if (teamId is null)
         {
-            return NotFound(new { message = "Proje bulunamadı." });
+            return NotFoundError("Proje bulunamadı.");
         }
 
         // Projeyi sadece ekibin üyeleri görebilir
         if (!await _teamAuth.IsMemberAsync(userId, teamId.Value))
         {
-            return Forbidden("Bu projenin ekibinde değilsiniz.");
+            return ForbiddenError("Bu projenin ekibinde değilsiniz.");
         }
 
         return Ok(await FindDtoAsync(id));
@@ -115,7 +114,7 @@ public class ProjectsController : ControllerBase
     public async Task<ActionResult<ProjectDto>> Create(ProjectCreateDto dto)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         // Olmayan ekibe proje eklenmesin (yoksa veritabanı hatası → 500 olurdu)
         if (!await _context.Teams.AnyAsync(t => t.Id == dto.TeamId))
@@ -127,7 +126,7 @@ public class ProjectsController : ControllerBase
         // Başkasının ekibine proje eklenemesin (Admin her ekipte üye sayılır)
         if (!await _teamAuth.IsMemberAsync(userId, dto.TeamId))
         {
-            return Forbidden("Sadece üyesi olduğunuz ekibe proje ekleyebilirsiniz.");
+            return ForbiddenError("Sadece üyesi olduğunuz ekibe proje ekleyebilirsiniz.");
         }
 
         // DTO'dan yeni entity; Id'yi veritabanı üretir
@@ -157,20 +156,20 @@ public class ProjectsController : ControllerBase
     public async Task<ActionResult<ProjectDto>> Update(int id, ProjectUpdateDto dto)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         // Güncellenecek kayıt takip edilerek çekilir (AsNoTracking yok)
         var project = await _context.Projects.FindAsync(id);
 
         if (project is null)
         {
-            return NotFound(new { message = "Proje bulunamadı." });
+            return NotFoundError("Proje bulunamadı.");
         }
 
         // Projenin ekibi zaten elimizde: ayrıca sorgulamaya gerek yok
         if (!await _teamAuth.IsLeaderAsync(userId, project.TeamId))
         {
-            return Forbidden("Projeyi düzenlemek için ekip lideri olmalısınız.");
+            return ForbiddenError("Projeyi düzenlemek için ekip lideri olmalısınız.");
         }
 
         // Sadece izin verilen alanlar güncellenir; TeamId değişmez
@@ -193,18 +192,18 @@ public class ProjectsController : ControllerBase
     public async Task<IActionResult> Delete(int id)
     {
         var userId = GetCurrentUserId();
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         var project = await _context.Projects.FindAsync(id);
 
         if (project is null)
         {
-            return NotFound(new { message = "Proje bulunamadı." });
+            return NotFoundError("Proje bulunamadı.");
         }
 
         if (!await _teamAuth.IsLeaderAsync(userId, project.TeamId))
         {
-            return Forbidden("Projeyi silmek için ekip lideri olmalısınız.");
+            return ForbiddenError("Projeyi silmek için ekip lideri olmalısınız.");
         }
 
         // Cascade ayarı sayesinde görevler ve yorumları da silinir
@@ -241,17 +240,4 @@ public class ProjectsController : ControllerBase
             .Select(p => (int?)p.TeamId)
             .FirstOrDefaultAsync();
     }
-
-    // Kullanıcı Id'si istemciden değil, doğrulanmış token'dan ("sub") okunur
-    private string? GetCurrentUserId()
-    {
-        return User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
-    }
-
-    // 403 + Türkçe mesaj (mobildeki ApiException "message" alanını okuyor)
-    private ObjectResult Forbidden(string message)
-    {
-        return StatusCode(StatusCodes.Status403Forbidden, new { message });
-    }
-
 }

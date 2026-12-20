@@ -6,8 +6,6 @@ using TaskFlowApi.Data;
 using TaskFlowApi.Dtos.Admin;
 using TaskFlowApi.Models;
 
-using Microsoft.IdentityModel.JsonWebTokens;
-
 namespace TaskFlowApi.Controllers;
 
 // Adres: /api/admin/...
@@ -16,7 +14,7 @@ namespace TaskFlowApi.Controllers;
 [ApiController]
 [Route("api/admin")]
 [Authorize(Roles = AppRoles.Admin)]
-public class AdminController : ControllerBase
+public class AdminController : ApiControllerBase
 {
     private readonly AppDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
@@ -102,7 +100,7 @@ public class AdminController : ControllerBase
         var user = await _userManager.FindByIdAsync(id);
         if (user is null)
         {
-            return NotFound(new { message = "Kullanıcı bulunamadı." });
+            return NotFoundError("Kullanıcı bulunamadı.");
         }
 
         // Admin kendi rolünü değiştiremez (kendini User yapıp sistemi yöneticisiz bırakmasın)
@@ -159,7 +157,7 @@ public class AdminController : ControllerBase
         var user = await _userManager.FindByIdAsync(id);
         if (user is null)
         {
-            return NotFound(new { message = "Kullanıcı bulunamadı." });
+            return NotFoundError("Kullanıcı bulunamadı.");
         }
 
         // Admin kendini kilitleyip sistemden atamasın
@@ -199,7 +197,7 @@ public class AdminController : ControllerBase
         var user = await _userManager.FindByIdAsync(id);
         if (user is null)
         {
-            return NotFound(new { message = "Kullanıcı bulunamadı." });
+            return NotFoundError("Kullanıcı bulunamadı.");
         }
 
         // Zaten kilitli değilse yapılacak bir şey yok
@@ -243,12 +241,6 @@ public class AdminController : ControllerBase
             IsLocked = isLocked,
             LockoutEnd = isLocked ? user.LockoutEnd : null
         };
-    }
-
-    // İşlemi yapan Admin'in Id'si istemciden değil, doğrulanmış token'dan ("sub") okunur
-    private string? GetCurrentUserId()
-    {
-        return User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
     }
 
     // Identity hatalarını ModelState'e ekleyip standart 400 cevabı döner

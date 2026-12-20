@@ -12,7 +12,7 @@ namespace TaskFlowApi.Controllers;
 // Adres: /api/auth/...
 [ApiController]
 [Route("api/[controller]")]
-public class AuthController : ControllerBase
+public class AuthController : ApiControllerBase
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ITokenService _tokenService;
@@ -71,7 +71,7 @@ public class AuthController : ControllerBase
         // hangi e-postaların kayıtlı olduğu dışarıya sızmasın
         if (user is null)
         {
-            return Unauthorized(new { message = "E-posta veya şifre hatalı." });
+            return UnauthorizedError("E-posta veya şifre hatalı.");
         }
 
         // Kilitli hesap: iki sebebi olabilir, mesajı kilidin bitiş tarihine göre seçiyoruz
@@ -86,7 +86,7 @@ public class AuthController : ControllerBase
                 ? "Hesabınız kilitlendi. Yönetici ile iletişime geçin."
                 : "Hesabınız geçici olarak kilitlendi. Lütfen birkaç dakika sonra tekrar deneyin.";
 
-            return Unauthorized(new { message });
+            return UnauthorizedError(message);
         }
 
         // Girilen şifre veritabanındaki hash ile karşılaştırılır
@@ -97,10 +97,10 @@ public class AuthController : ControllerBase
 
             if (await _userManager.IsLockedOutAsync(user))
             {
-                return Unauthorized(new { message = "Çok fazla hatalı deneme yapıldı. Hesabınız 5 dakika kilitlendi." });
+                return UnauthorizedError("Çok fazla hatalı deneme yapıldı. Hesabınız 5 dakika kilitlendi.");
             }
 
-            return Unauthorized(new { message = "E-posta veya şifre hatalı." });
+            return UnauthorizedError("E-posta veya şifre hatalı.");
         }
 
         // Başarılı girişte hatalı deneme sayacını sıfırla

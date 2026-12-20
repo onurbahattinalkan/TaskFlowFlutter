@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.JsonWebTokens;
 using TaskFlowApi.Data;
 using TaskFlowApi.Dtos.Profile;
 using TaskFlowApi.Models;
@@ -14,7 +13,7 @@ namespace TaskFlowApi.Controllers;
 // başkasının profilini istemek mümkün değil.
 [ApiController]
 [Route("api/[controller]")]
-public class ProfileController : ControllerBase
+public class ProfileController : ApiControllerBase
 {
     private readonly AppDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
@@ -31,13 +30,13 @@ public class ProfileController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<ProfileDto>> Get()
     {
-        var userId = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
-        if (userId is null) return Unauthorized(new { message = "Kullanıcı bilgisi okunamadı." });
+        var userId = GetCurrentUserId();
+        if (userId is null) return UnauthorizedError("Kullanıcı bilgisi okunamadı.");
 
         // /api/auth/me token'dan okur; burada veritabanından okuyoruz,
         // böylece rol değişikliği gibi güncel bilgiler de görünür
         var user = await _userManager.FindByIdAsync(userId);
-        if (user is null) return Unauthorized(new { message = "Kullanıcı bulunamadı." });
+        if (user is null) return UnauthorizedError("Kullanıcı bulunamadı.");
 
         // Ekip üyelikleri: toplam ve lider olunanlar (tek sorguda iki sayı)
         var memberships = await _context.TeamMembers
